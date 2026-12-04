@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>关于 · 微助教 OpenID 监控</title>
+		<link rel="stylesheet" href="/static/app.css?v=20251214_11" />
+	</head>
+	<body data-page="about">
+		<div class="shell">
+			<div class="app">
+				<aside class="sidebar">
+					<div class="brand" title="WZJ">
+						<img src="/static/logo_github.png" alt="GitHub" />
+					</div>
+
+					<div class="nav" aria-label="Navigation">
+						<a class="navbtn" href="/home" data-page="home" title="主页">🏠</a>
+						<a class="navbtn" href="/submit" data-page="submit" title="提交">➕</a>
+						<a class="navbtn" href="/history" data-page="remind" title="历史">🕘</a>
+						<a class="navbtn" href="/settings" data-page="settings" title="设置">⚙️</a>
+					</div>
+
+					<div class="sidebar-spacer"></div>
+					<a class="avatar" href="/about" title="关于" aria-label="关于">
+						<img src="/static/logo_wzj_signin.png" alt="关于" />
+					</a>
+				</aside>
+
+				<main class="main">
+					<div class="topbar">
+						<div class="title">
+							<h1>关于</h1>
+							<p>本程序与数据存储说明</p>
+						</div>
+						<div class="actions">
+							<a class="ghost" href="https://github.com/Azuka753/wzj_sign_public" target="_blank" rel="noopener noreferrer">上游项目</a>
+						</div>
+					</div>
+
+					<section class="pageGrid">
+						<div class="card">
+							<h2>项目简介</h2>
+							<p class="sub">微助教签到助手（带本机 Web 页面）</p>
+
+							<div class="softBlock" style="margin-top: 14px">
+								<h2 style="margin-bottom: 6px">主要能力</h2>
+								<div class="sub" style="margin-top: 0; line-height: 1.7">
+									- 自动轮询 OpenID 可签到列表<br />
+									- 普通签到 / GPS 签到 / 二维码签到提醒<br />
+									- 二维码签到：邮件提醒 + 二维码页面自动刷新<br />
+									- Web UI：/home、/submit、/history、/settings<br />
+								</div>
+							</div>
+						</div>
+
+						<div class="card tint">
+							<h2>数据与隐私</h2>
+							<p class="sub">默认仅保存在本机 data/ 目录</p>
+
+							<div class="softBlock" style="margin-top: 14px">
+								<h2 style="margin-bottom: 6px">本机持久化</h2>
+								<div class="sub" style="margin-top: 0; line-height: 1.7">
+									- 前端设置：data/frontend_settings.json（默认邮箱、GPS 标签）<br />
+									- 敏感信息：data/secrets.json（SMTP 密码等，不会在前端回显）<br />
+								</div>
+							</div>
+
+							<div class="softBlock" style="margin-top: 14px">
+								<h2 style="margin-bottom: 6px">免责声明</h2>
+								<div class="sub" style="margin-top: 0; line-height: 1.7">
+									- 本项目与“微助教 / teachermate”无任何关联。<br />
+									- 请在遵守你所在组织/课程/平台规则的前提下使用。<br />
+								</div>
+							</div>
+						</div>
+					</section>
+				</main>
+			</div>
+		</div>
+
+		<script src="/static/app.js?v=20251214_11"></script>
+	</body>
+</html>

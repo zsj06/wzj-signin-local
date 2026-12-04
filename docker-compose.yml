@@ -1,0 +1,17 @@
+version: "3.9"
+services:
+  app:
+    build: .
+    container_name: wzj_app
+    environment:
+      - PORT=8080
+      - SERVER_ADDRESS=${SERVER_ADDRESS:-http://localhost:18080}
+    ports:
+      - "18080:8080"
+    volumes:
+      - app-data:/app/data
+      - app-local:/app/local
+
+volumes:
+  app-data:
+  app-local:
