@@ -29,8 +29,6 @@
 
 一个运行在本机/服务器上的小工具：通过 Web 页面管理 OpenID 监控，自动轮询可签到列表。
 
-本项目基于上游仓库演进（上游地址：https://github.com/Azuka753/wzj_sign_public）。
-
 ## 免责声明
 
 - 本项目与“微助教 / teachermate”无任何关联。
@@ -171,4 +169,4 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-local.ps1 -Port 8081
 
 ## 致谢
 
-- 上游项目：https://github.com/Azuka753/wzj_sign_public
+- 感谢原项目作者 Azuka753 的开源工作。
