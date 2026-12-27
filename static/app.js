@@ -7,18 +7,6 @@
 	const EVENTS_KEY = "wzj.events.v1";
 	const POLL_KEY = "wzj.poll.v1";
 
-	const HELP_TEXT =
-		"快速开始\n" +
-		"1. 设置默认邮箱（用于通知）\n" +
-		"2. 设置 GPS 标签（标签名 + 坐标）\n" +
-		"3. 提交页：选择 GPS 标签 + 填 OpenID 并提交\n" +
-		"4. 保持页面打开，出现二维码签到提醒会弹窗\n" +
-		"5. 历史页可查看记录并再次打开二维码\n\n" +
-		"注意\n" +
-		"- 主页统计基于本机浏览器历史，不会同步服务器\n" +
-		"- 二维码签到（扫码）与 GPS 签到互不影响\n" +
-		"- 二维码弹窗可能被浏览器拦截，可在历史页再次打开\n";
-
 	// ===== modal =====
 	const modal = $id("modal");
 	const modalBody = $id("modalBody");
@@ -62,6 +50,10 @@
 		} catch {
 			return null;
 		}
+	}
+
+	function escapeText(value) {
+		return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 	}
 
 	function normalizeLocation(input) {
@@ -131,13 +123,16 @@
 						}))
 					: [],
 			};
-			await fetch("/api/frontendsettings", {
+			const resp = await fetch("/api/frontendsettings", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(payload),
 			});
+			if (!resp.ok || !(await safeReadJson(resp))) return false;
+			saveSettings(payload);
+			return true;
 		} catch {
-			// ignore
+			return false;
 		}
 	}
 
@@ -249,6 +244,7 @@
 
 	// ===== polling multi-openId =====
 	let pendingQrTimer = null;
+	let pollGeneration = 0;
 	let monitoredOpenIds = [];
 	let monitoredIndex = 0;
 	let pendingQrLastShownByOpenId = Object.create(null);
@@ -259,16 +255,16 @@
 	async function refreshMonitoredOpenIds() {
 		try {
 			const resp = await fetch("/openids", { method: "GET", cache: "no-store" });
-			if (!resp.ok) return [];
+			if (!resp.ok) throw new Error("OpenID request failed");
 			const data = await safeReadJson(resp);
-			const list = Array.isArray(data && data.openIds)
-				? data.openIds.map((x) => String(x || "").trim()).filter(Boolean)
-				: [];
+			if (!Array.isArray(data && data.openIds)) throw new Error("Invalid OpenID list");
+			const list = data.openIds.map((x) => String(x || "").trim()).filter(Boolean);
 			monitoredOpenIds = list;
 			if (monitorCount) monitorCount.textContent = String(list.length);
 			return list;
 		} catch {
-			return [];
+			if (monitorCount) monitorCount.textContent = "—";
+			return null;
 		}
 	}
 
@@ -292,17 +288,20 @@
 	}
 
 	function setPollHint() {
-		if (!pollHint) return;
 		const st = loadPollState();
+		const status = $id("reminderStatus");
+		if (status) status.textContent = st.enabled ? "已开启" : "未开启";
+		if (!pollHint) return;
 		if (!st.enabled) {
-			pollHint.textContent = "当前未轮询二维码。";
+			pollHint.textContent = "浏览器提醒已暂停。";
 			return;
 		}
 		const n = Array.isArray(monitoredOpenIds) ? monitoredOpenIds.length : 0;
-		pollHint.textContent = `正在轮询二维码：${n} 个 OpenID`;
+		pollHint.textContent = `正在接收提醒：${n} 个 OpenID`;
 	}
 
 	function stopPendingQrPoll() {
+		pollGeneration++;
 		if (pendingQrTimer) {
 			clearInterval(pendingQrTimer);
 			pendingQrTimer = null;
@@ -314,22 +313,35 @@
 	async function startPendingQrPollAll() {
 		stopPendingQrPoll();
 		savePollState(true);
-
+		const generation = pollGeneration;
 		const list = await refreshMonitoredOpenIds();
-		if (!list || list.length === 0) {
-			savePollState(false);
-			setPollHint();
-			return;
+		if (generation !== pollGeneration) return [];
+		if (list && list.length === 0) {
+			stopPendingQrPoll();
+			return list;
 		}
 		setPollHint();
 
+		let busy = false;
 		pendingQrTimer = setInterval(async () => {
-			const st = loadPollState();
-			if (!st.enabled) return;
+			if (busy || !loadPollState().enabled) return;
+			busy = true;
+			try {
+				await pollOnce();
+			} finally {
+				busy = false;
+			}
+		}, 1200);
+		return list;
 
-			if (monitoredIndex % 15 === 0) {
-				await refreshMonitoredOpenIds();
+		async function pollOnce() {
+
+			if (!monitoredOpenIds.length || monitoredIndex % 15 === 0) {
+				const fresh = await refreshMonitoredOpenIds();
+				if (generation !== pollGeneration) return;
+				if (fresh && !fresh.length) return stopPendingQrPoll();
 				setPollHint();
+				if (!fresh) return;
 			}
 
 			if (!monitoredOpenIds || monitoredOpenIds.length === 0) return;
@@ -364,13 +376,6 @@
 										opened = false;
 									}
 
-									if (modalActionBtn) {
-										modalActionBtn.style.display = "inline-flex";
-										modalActionBtn.textContent = "打开二维码页面";
-										modalActionBtn.onclick = () =>
-											window.open(url, "_blank", "noopener,noreferrer");
-									}
-
 									const tip =
 										"检测到二维码签到，需要手动用微信扫一扫完成。\n" +
 										(openId ? "openid：" + openId + "\n" : "") +
@@ -379,6 +384,12 @@
 										(!opened ? "（若未自动打开新页面，可能被浏览器拦截弹窗）" : "");
 
 									openModal(tip);
+									if (modalActionBtn) {
+										modalActionBtn.style.display = "inline-flex";
+										modalActionBtn.textContent = "打开二维码页面";
+										modalActionBtn.onclick = () =>
+											window.open(url, "_blank", "noopener,noreferrer");
+									}
 								}
 							}
 						}
@@ -413,7 +424,7 @@
 			} catch {
 				// ignore
 			}
-		}, 1200);
+		}
 	}
 
 	// ===== render: home =====
@@ -489,22 +500,6 @@
 		});
 	}
 
-	function setHelpText() {
-		const noticeBox = $id("noticeBox");
-		const quickNoticeBtn = $id("quickNoticeBtn");
-		if (noticeBox) {
-			noticeBox.innerHTML =
-				"1）到【设置】保存默认邮箱（提交时会自动使用）<br />" +
-				"2）到【设置】添加 GPS 标签（标签名 + 经纬度 lng,lat）<br />" +
-				"3）到【提交】粘贴 OpenID/链接，选择 GPS 标签，点击提交<br />" +
-				"说明：二维码签到（扫码）与 GPS 签到互不影响<br />" +
-				"4）提交后会加入监控池；保持页面打开即可接收二维码弹窗<br />" +
-				"5）到【历史】可开始/停止轮询，查看记录，并可再次打开二维码<br /><br />" +
-				"提示：二维码弹窗可能被浏览器拦截，拦截后可去【历史】再次打开。";
-		}
-		if (quickNoticeBtn) quickNoticeBtn.textContent = "使用说明";
-	}
-
 	// ===== render: selectors/settings =====
 	function renderSelectors() {
 		const emailHistoryDatalist = $id("emailHistory");
@@ -556,7 +551,7 @@
 				if (!label || !location) return;
 				const row = document.createElement("div");
 				row.className = "badge";
-				row.innerHTML = `<span class="dot"></span><span><strong>${label}</strong> <span class="mono">${location}</span></span>`;
+				row.innerHTML = `<span class="dot"></span><span><strong>${escapeText(label)}</strong> <span class="mono">${escapeText(location)}</span></span>`;
 				gpsLabelList.appendChild(row);
 			});
 		}
@@ -587,8 +582,8 @@
 
 			if (e.type === "qr") {
 				const url = String(e.url || "");
-				const signId = String(e.signId || "");
-				const openId = String(e.openId || "");
+				const signId = escapeText(e.signId || "");
+				const openId = escapeText(e.openId || "");
 				card.innerHTML = `
 					<div style="display:flex;justify-content:space-between;gap:10px;align-items:center">
 						<div>
@@ -598,15 +593,15 @@
 						<button class="pill primary" type="button">再次打开</button>
 					</div>
 					${openId ? `<div class="hint mono" style="margin-top:10px">openid: ${openId}</div>` : ""}
-					<div class="hint mono" style="margin-top:10px">${url}</div>
+					<div class="hint mono" style="margin-top:10px">${escapeText(url)}</div>
 				`;
 				card
 					.querySelector("button")
 					.addEventListener("click", () => window.open(url, "_blank", "noopener,noreferrer"));
 			} else if (e.type === "submit") {
-				const openId = String(e.openId || "");
-				const gpsLabel = String(e.gpsLabel || "");
-				const loc = String(e.location || "");
+				const openId = escapeText(e.openId || "");
+				const gpsLabel = escapeText(e.gpsLabel || "");
+				const loc = escapeText(e.location || "");
 				const title = "提交 OpenID";
 				card.innerHTML = `
 					<div style="font-weight:800">${title}</div>
@@ -616,15 +611,15 @@
 					${loc ? `<div class="hint mono" style="margin-top:6px">GPS 坐标：${loc}</div>` : ""}
 				`;
 			} else if (e.type === "signin") {
-				const openId = String(e.openId || "");
-				const mode = String(e.mode || "");
-				const courseName = String(e.courseName || "");
-				const courseId = e.courseId != null ? String(e.courseId) : "";
-				const signId = e.signId != null ? String(e.signId) : "";
+				const openId = escapeText(e.openId || "");
+				const mode = escapeText(e.mode || "");
+				const courseName = escapeText(e.courseName || "");
+				const courseId = e.courseId != null ? escapeText(e.courseId) : "";
+				const signId = e.signId != null ? escapeText(e.signId) : "";
 				const title = mode === "gps" ? "GPS 签到成功" : "普通签到成功";
 				const rankLine =
 					e.studentRank != null && e.signRank != null
-						? `签到No.<span class="mono">${String(e.signRank)}</span> · 你是第 <span class="mono">${String(
+						? `签到No.<span class="mono">${escapeText(e.signRank)}</span> · 你是第 <span class="mono">${escapeText(
 								e.studentRank
 							)}</span> 个`
 						: "";
@@ -726,16 +721,15 @@
 				const msg =
 					(data && (data.message || data.error) ? String(data.message || data.error) : "") ||
 					(resp.ok
-						? "提交完成，但服务器未返回明确消息，请检查后端日志。"
+						? "无法确认登记结果，请检查服务端版本与监控数量。"
 						: "提交失败，请检查后端日志。");
 
-				if (resp.ok) {
-					setStatus("ok", "已提交");
+				if (resp.ok && data && data.ok === true) {
+					setStatus("ok", "已加入监控池");
 					rememberEmail(email);
 					rememberLastOpenId(openId);
 					addEvent({ type: "submit", openId, gpsLabel, location: normalizeLocation(location) });
 
-					await refreshMonitoredOpenIds();
 					startPendingQrPollAll();
 				} else {
 					setStatus("bad", "提交失败");
@@ -762,39 +756,44 @@
 
 		if (startBtn) {
 			startBtn.addEventListener("click", async () => {
-				await startPendingQrPollAll();
-				const list =
-					monitoredOpenIds && monitoredOpenIds.length
-						? monitoredOpenIds
-						: await refreshMonitoredOpenIds();
-				if (!list || list.length === 0) {
-					openModal("监控池为空：请先去“提交”页提交至少一个 OpenID。");
-					stopPendingQrPoll();
-					return;
-				}
-				openModal("已开始轮询二维码提醒（多 OpenID 同时生效）。保持页面打开即可。");
+				const list = await startPendingQrPollAll();
+				if (!list) return openModal("暂时无法读取监控池，页面会自动重试。");
+				if (!list.length) return openModal("监控池为空，请先在提交页登记。");
+				openModal("浏览器提醒已开启，请保持页面打开。");
 			});
 		}
 
 		if (stopBtn) {
 			stopBtn.addEventListener("click", () => {
 				stopPendingQrPoll();
-				openModal("已停止轮询二维码提醒。");
+				openModal("浏览器提醒已暂停，后台查询仍在继续。");
 			});
 		}
 	}
 
 	// ===== settings page =====
 	function wireSettingsPage() {
+		if (!$id("saveDefaultEmailBtn")) return;
+		const settingsButtons = [$id("saveDefaultEmailBtn"), $id("saveGpsLabelBtn")];
+		function setBusy(busy) {
+			for (const button of settingsButtons) button.disabled = busy;
+		}
+		async function persist(settings) {
+			setBusy(true);
+			const saved = await saveFrontendSettingsToServer(settings);
+			setBusy(false);
+			if (!saved) openModal("设置未保存。请检查服务连接和数据目录的写入权限，然后重试。");
+			return saved;
+		}
+
 		const saveDefaultEmailBtn = $id("saveDefaultEmailBtn");
 		const defaultEmailInput = $id("defaultEmail");
 		if (saveDefaultEmailBtn && defaultEmailInput) {
-			saveDefaultEmailBtn.addEventListener("click", () => {
+			saveDefaultEmailBtn.addEventListener("click", async () => {
 				const val = String(defaultEmailInput.value || "").trim();
 				const settings = loadSettings();
 				settings.defaultEmail = val;
-				saveSettings(settings);
-				saveFrontendSettingsToServer(settings);
+				if (!(await persist(settings))) return;
 				if (val) rememberEmail(val);
 				renderAll();
 				openModal("默认邮箱已保存。");
@@ -805,7 +804,7 @@
 		const newGpsLabel = $id("newGpsLabel");
 		const newGpsLocation = $id("newGpsLocation");
 		if (saveGpsLabelBtn && newGpsLabel && newGpsLocation) {
-			saveGpsLabelBtn.addEventListener("click", () => {
+			saveGpsLabelBtn.addEventListener("click", async () => {
 				const label = String(newGpsLabel.value || "").trim();
 				const location = normalizeLocation(newGpsLocation.value);
 				if (!label) return openModal("标签名不能为空。");
@@ -816,8 +815,7 @@
 					(x) => String(x && x.label).trim() !== label
 				);
 				settings.gpsLabels = [{ label, location }, ...remaining].slice(0, HISTORY_MAX);
-				saveSettings(settings);
-				saveFrontendSettingsToServer(settings);
+				if (!(await persist(settings))) return;
 				renderAll();
 				openModal("GPS 标签已保存。");
 			});
@@ -837,10 +835,11 @@
 			if (!normalDelay || !mailEnabled) return;
 			try {
 				const resp = await fetch("/api/appconfig", { method: "GET", cache: "no-store" });
-				if (!resp.ok) return;
+				if (!resp.ok) throw new Error("Cannot load settings");
 				const data = await safeReadJson(resp);
-				if (!data) return;
+				if (!data) throw new Error("Invalid settings");
 
+				if (saveServerConfigBtn) saveServerConfigBtn.disabled = false;
 				normalDelay.value = typeof data.normal_delay === "number" ? String(data.normal_delay) : "";
 				if (mailEnabled) {
 					mailEnabled.value = data.mail && data.mail.enabled ? "on" : "off";
@@ -856,27 +855,30 @@
 						: "未设置。留空表示不修改";
 				}
 			} catch {
-				// ignore
+				openModal("无法读取发信和延迟设置。请检查服务连接，刷新页面后再编辑。");
 			}
 		}
 
+		if (saveServerConfigBtn) saveServerConfigBtn.disabled = true;
 		loadServerConfig();
-		// 同步一次本机持久化的前端设置（默认邮箱/GPS 标签），确保清浏览器缓存也能回填
+		setBusy(true);
 		syncFrontendSettingsFromServer().then((ok) => {
-			if (ok) renderAll();
+			if (!ok) return openModal("无法读取已有设置。请检查服务连接，刷新页面后再编辑。");
+			renderAll();
+			setBusy(false);
 		});
 
 		if (saveServerConfigBtn) {
 			saveServerConfigBtn.addEventListener("click", async () => {
 				try {
 					const delayVal = normalDelay ? Number(normalDelay.value || 0) : 0;
-					if (!Number.isFinite(delayVal) || delayVal < 0 || delayVal > 600) {
+					if (!normalDelay.value.trim() || !Number.isInteger(delayVal) || delayVal < 0 || delayVal > 600) {
 						openModal("延迟时间范围不合法（0-600 秒）。");
 						return;
 					}
 
 					const portVal = mailPort && String(mailPort.value).trim() !== "" ? Number(mailPort.value) : 0;
-					if (!Number.isFinite(portVal) || portVal < 0 || portVal > 65535) {
+					if (!Number.isInteger(portVal) || portVal < 0 || portVal > 65535) {
 						openModal("邮件端口范围不合法（0-65535）。");
 						return;
 					}
@@ -899,7 +901,7 @@
 						body: JSON.stringify(payload),
 					});
 					const data = await safeReadJson(resp);
-					if (!resp.ok) {
+					if (!resp.ok || !data) {
 						openModal((data && data.error) || "保存失败。请检查输入。");
 						return;
 					}
@@ -923,12 +925,15 @@
 		const copyNoticeBtn = $id("copyNoticeBtn");
 		const noticeBox = $id("noticeBox");
 
-		if (quickNoticeBtn) quickNoticeBtn.addEventListener("click", () => openModal(HELP_TEXT));
+		const helpText = () => Array.from(noticeBox.querySelectorAll("li"), (li, i) =>
+			`${i + 1}. ${li.textContent.trim()}`
+		).join("\n");
+		if (quickNoticeBtn && noticeBox) quickNoticeBtn.addEventListener("click", () => openModal(helpText()));
 
-		if (copyNoticeBtn) {
+		if (copyNoticeBtn && noticeBox) {
 			copyNoticeBtn.addEventListener("click", async () => {
 				try {
-					await navigator.clipboard.writeText((noticeBox && noticeBox.textContent) || "");
+					await navigator.clipboard.writeText(helpText());
 					openModal("已复制到剪贴板。");
 				} catch {
 					openModal("复制失败：浏览器不允许或不支持剪贴板 API。你可以手动选中文本复制。");
@@ -952,7 +957,6 @@
 	}
 
 	// ===== init =====
-	setHelpText();
 	markActiveNav();
 	renderAll();
 	wireSubmitPage();
@@ -960,11 +964,15 @@
 	wireSettingsPage();
 	wireHelpButtons();
 
-	refreshMonitoredOpenIds();
-	syncFrontendSettingsFromServer().then((ok) => {
-		if (ok) renderAll();
-	});
+	if ($id("submitForm")) {
+		syncFrontendSettingsFromServer().then((ok) => {
+			if (ok) renderAll();
+		});
+	}
 	const initPoll = loadPollState();
 	if (initPoll.enabled) startPendingQrPollAll();
-	else setPollHint();
+	else {
+		setPollHint();
+		if (monitorCount) refreshMonitoredOpenIds();
+	}
 })();

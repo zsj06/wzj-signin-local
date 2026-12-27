@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>设置 · 微助教 OpenID 监控</title>
+		<title>设置 · 微助教签到助手 · 本地版</title>
 		<link rel="stylesheet" href="/static/app.css?v=20251216_01" />
 	</head>
 
@@ -27,13 +27,10 @@
 					<div class="topbar">
 						<div class="title">
 							<h1>设置</h1>
-							<p>默认邮箱与 GPS 位置管理（保存在本机）</p>
+							<p>默认邮箱与 GPS 标签保存在服务端，供同一实例使用</p>
 						</div>
 						<div class="actions">
-							<div class="search" role="search">
-								<span aria-hidden="true">🔎</span>
-								<input type="text" placeholder="搜索（未启用）" autocomplete="off" aria-label="搜索" />
-							</div>
+							<a class="ghost" href="/about">关于</a>
 							<a class="pill" href="/submit">去提交</a>
 						</div>
 					</div>
@@ -70,7 +67,7 @@
 
 							<div class="card tint emailCompact">
 								<h2>默认邮箱</h2>
-								<p class="sub">提交页会使用这个邮箱（保存在本机）</p>
+								<p class="sub">提交时必填。只有启用发信服务后才会发送邮件。</p>
 
 								<div class="form" style="margin-top: 14px">
 									<div class="field">
@@ -87,13 +84,13 @@
 
 						<div class="card">
 							<h2>服务端配置</h2>
-							<p class="sub">用于邮件提醒与拟真延迟（保存在本机服务器）</p>
+							<p class="sub">发信服务可选，默认关闭</p>
 
 								<div class="form" style="margin-top: 14px">
 									<div class="field">
-										<label for="normalDelay">二维码检测后延迟（秒）</label>
+										<label for="normalDelay">普通与 GPS 签到延迟（秒）</label>
 										<input id="normalDelay" type="number" min="0" max="600" step="1" placeholder="例如：20" autocomplete="off" />
-										<div class="help">用于拟真：检测到二维码后等待 N 秒再继续（0 表示不延迟；仅影响二维码流程，不影响 GPS 签到）</div>
+										<div class="help">允许 0 到 600 秒，填 0 表示不等待。二维码提醒会立即发出。</div>
 									</div>
 
 									<div class="field">
@@ -153,6 +150,6 @@
 			</div>
 		</div>
 
-		<script src="/static/app.js?v=20251216_01"></script>
+		<script src="/static/app.js?v=local-2"></script>
 	</body>
 </html>

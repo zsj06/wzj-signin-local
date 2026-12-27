@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>主页 · 微助教 OpenID 监控</title>
+		<title>主页 · 微助教签到助手 · 本地版</title>
 		<link rel="stylesheet" href="/static/app.css?v=20251216_01" />
 	</head>
 	<body data-page="home">
@@ -26,13 +26,10 @@
 					<div class="topbar">
 						<div class="title">
 							<h1>主页</h1>
-							<p>微助教签到助手</p>
+							<p>微助教签到助手 · 本地版</p>
 						</div>
 						<div class="actions">
-							<div class="search" role="search">
-								<span aria-hidden="true">🔎</span>
-								<input type="text" placeholder="搜索（未启用）" autocomplete="off" aria-label="搜索" />
-							</div>
+							<a class="ghost" href="/about">关于</a>
 							<button class="pill primary" id="quickNoticeBtn" type="button">使用说明</button>
 						</div>
 					</div>
@@ -43,29 +40,29 @@
 
 							<div class="split2" style="margin-top: 14px">
 								<div class="kpi">
-									<div class="label">监控状态</div>
-									<div class="value">运行中</div>
-									<div class="hint">保持页面打开可接收签到提醒（二维码弹窗）</div>
+									<div class="label">服务端监控的 OpenID 数量</div>
+									<div class="value" id="monitorCount">查询中…</div>
+									<div class="hint">每次登记最长 4 小时，登录失效会提前移除</div>
 								</div>
 								<div class="kpi">
-									<div class="label">提醒</div>
-									<div class="value">已开启</div>
-									<div class="hint">二维码签到会弹窗并可一键打开</div>
+									<div class="label">本页提醒</div>
+									<div class="value" id="reminderStatus">查询中…</div>
+									<div class="hint">在<a href="/history">历史页</a>控制提醒，接收时请保持页面打开</div>
 								</div>
 							</div>
 
 							<div class="softBlock" style="margin-top: 14px">
 								<h2 style="margin-bottom: 6px">数据统计</h2>
-								<p class="sub" style="margin-top: 0">基于本机历史记录（不会同步到服务器）</p>
+								<p class="sub" style="margin-top: 0">只统计当前浏览器最近保存的 80 条事件</p>
 
 								<div class="split2" style="margin-top: 12px">
 									<div class="kpi">
-										<div class="label">累计提交 OpenID 次数</div>
+										<div class="label">成功登记次数</div>
 										<div class="value" id="statTotalSubmit">0</div>
 										<div class="hint" id="statLastSubmit">最近一次：—</div>
 									</div>
 									<div class="kpi">
-										<div class="label">累计签到提醒次数</div>
+										<div class="label">二维码提醒与 GPS 成功次数</div>
 										<div class="value" id="statTotalQr">0</div>
 										<div class="hint" id="statLastQr">最近一次：—</div>
 									</div>
@@ -87,22 +84,20 @@
 
 						<div class="card">
 							<h2>使用说明</h2>
-							<p class="sub">整个程序的操作流程与注意事项</p>
+							<p class="sub">首次使用先完成设置，随后就能在提交页登记。</p>
 
-							<div class="softBlock" style="min-height: 220px; margin-top: 14px">
-								<h2 style="margin-bottom: 6px">怎么用</h2>
-								<div class="sub" id="noticeBox" style="margin-top: 0; line-height: 1.7">
-									1）到【设置】保存默认邮箱（提交时会自动使用）<br />
-									2）到【设置】添加 GPS 标签（标签名 + 经纬度 lng,lat）<br />
-									3）到【提交】粘贴 OpenID/链接，选择 GPS 标签，点击提交<br />
-									说明：二维码签到（扫码）与 GPS 签到互不影响<br />
-									4）提交后会加入监控池；保持页面打开即可接收二维码弹窗<br />
-									5）到【历史】可开始/停止轮询，查看记录，并可再次打开二维码<br /><br />
-									提示：二维码弹窗可能被浏览器拦截，拦截后可去【历史】再次打开。
-								</div>
+							<div class="softBlock" style="margin-top: 14px">
+								<ol id="noticeBox" style="padding-left: 1.4em; line-height: 1.8">
+									<li>在<a href="/settings">设置</a>中保存默认邮箱，并添加 GPS 标签（经度,纬度）。发信服务可选。</li>
+									<li>打开<a href="/submit">提交</a>，粘贴 OpenID 或链接，选择标签后提交。看到“已加入监控池”才算登记成功。</li>
+									<li>保持页面打开以接收提醒。遇到二维码签到，需要本人扫码。弹窗被拦截时可从<a href="/history">历史</a>重新打开。</li>
+									<li>暂停浏览器提醒不会停止后台查询。要全部停止，请关闭服务进程或容器。</li>
+								</ol>
 							</div>
 
 							<div class="small-actions">
+								<a class="pill primary" href="/settings">去设置</a>
+								<a class="pill" href="/submit">去提交</a>
 								<button class="ghost" id="copyNoticeBtn" type="button">复制</button>
 							</div>
 						</div>
@@ -163,6 +158,6 @@
 				});
 			})();
 		</script>
-		<script src="/static/app.js?v=20251216_01"></script>
+		<script src="/static/app.js?v=local-2"></script>
 	</body>
 </html>

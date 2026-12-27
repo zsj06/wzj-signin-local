@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>历史 · 微助教 OpenID 监控</title>
+		<title>历史 · 微助教签到助手 · 本地版</title>
 		<link rel="stylesheet" href="/static/app.css?v=20251216_01" />
 	</head>
 
@@ -30,23 +30,20 @@
 							<p>本机事件记录与轮询状态</p>
 						</div>
 						<div class="actions">
-							<div class="search" role="search">
-								<span aria-hidden="true">🔎</span>
-								<input type="text" placeholder="搜索（未启用）" autocomplete="off" aria-label="搜索" />
-							</div>
+							<a class="ghost" href="/about">关于</a>
 							<a class="pill" href="/submit">去提交</a>
 						</div>
 					</div>
 
 					<section class="pageGrid single">
 						<div class="card">
-							<h2>监控轮询</h2>
-							<p class="sub">保持页面打开：可接收二维码签到提醒；提交 OpenID / GPS 坐标也会记录；真正的 GPS/普通签到成功也会显示在下方事件列表</p>
+							<h2>浏览器提醒</h2>
+							<p class="sub">保持此页打开以接收二维码和签到结果。暂停提醒仅影响浏览器，服务端仍会查询，直至登记过期或服务停止。</p>
 
 							<div class="small-actions" style="margin-top: 12px">
-								<button class="pill primary" id="remindStartPollBtn" type="button">开始轮询</button>
-								<button class="pill" id="remindStopPollBtn" type="button">停止轮询</button>
-								<span class="badge push-right">监控中：<span id="monitorCount">0</span> 个 OpenID</span>
+								<button class="pill primary" id="remindStartPollBtn" type="button">开启提醒</button>
+								<button class="pill" id="remindStopPollBtn" type="button">暂停提醒</button>
+								<span class="badge push-right">监控中：<span id="monitorCount">…</span> 个 OpenID</span>
 							</div>
 							<div class="hint" id="pollHint" style="margin-top: 10px"></div>
 						</div>
@@ -76,6 +73,6 @@
 			</div>
 		</div>
 
-		<script src="/static/app.js?v=20251216_01"></script>
+		<script src="/static/app.js?v=local-2"></script>
 	</body>
 </html>

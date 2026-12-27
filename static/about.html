@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>关于 · 微助教 OpenID 监控</title>
+		<title>关于 · 微助教签到助手 · 本地版</title>
 		<link rel="stylesheet" href="/static/app.css?v=20251214_11" />
 	</head>
 	<body data-page="about">
@@ -34,6 +34,7 @@
 							<p>本程序与数据存储说明</p>
 						</div>
 						<div class="actions">
+							<a class="pill" href="https://github.com/zsj06/wzj-signin-local" target="_blank" rel="noopener noreferrer">本地版仓库</a>
 							<a class="ghost" href="https://github.com/Azuka753/wzj_sign_public" target="_blank" rel="noopener noreferrer">上游项目</a>
 						</div>
 					</div>
@@ -41,14 +42,14 @@
 					<section class="pageGrid">
 						<div class="card">
 							<h2>项目简介</h2>
-							<p class="sub">微助教签到助手（带本机 Web 页面）</p>
+							<p class="sub">微助教签到助手 · 本地版由 zsj06 基于 Azuka753 的项目改造。此版本使用本地文件保存状态，并在服务端生成二维码图片。</p>
 
 							<div class="softBlock" style="margin-top: 14px">
 								<h2 style="margin-bottom: 6px">主要能力</h2>
 								<div class="sub" style="margin-top: 0; line-height: 1.7">
 									- 自动轮询 OpenID 可签到列表<br />
 									- 普通签到 / GPS 签到 / 二维码签到提醒<br />
-									- 二维码签到：邮件提醒 + 二维码页面自动刷新<br />
+									- 二维码签到：可选邮件通知，需本人扫码<br />
 									- Web UI：/home、/submit、/history、/settings<br />
 								</div>
 							</div>
@@ -56,7 +57,7 @@
 
 						<div class="card tint">
 							<h2>数据与隐私</h2>
-							<p class="sub">默认仅保存在本机 data/ 目录</p>
+							<p class="sub">服务端文件保存在 data/，浏览器另存提交历史和提醒。请勿将未受保护的服务暴露到公网。</p>
 
 							<div class="softBlock" style="margin-top: 14px">
 								<h2 style="margin-bottom: 6px">本机持久化</h2>
@@ -79,6 +80,6 @@
 			</div>
 		</div>
 
-		<script src="/static/app.js?v=20251214_11"></script>
+		<script src="/static/app.js?v=local-2"></script>
 	</body>
 </html>
