@@ -1,172 +1,51 @@
-﻿# 本地文件存储版说明
+# 微助教签到助手 · 本地版
 
-> **改造来源**：本项目改造自 [Azuka753/wzj_sign_public](https://github.com/Azuka753/wzj_sign_public)（微助教交互式签到服务）。原项目使用 Redis 存储运行状态，本仓库在此基础上改为本地文件存储，并做了一些适配改造（详见下方“相比原版的变化”）。
+我维护这个版本，是为了让一台电脑就能跑起整个服务。它用 Go 提供网页，把运行状态保存在本地文件里。无需安装 Redis，也不用单独构建前端。
 
-> 本版本已彻底移除 Redis：所有运行状态都保存在项目本地的 `data/store.json` 中。不需要安装或启动 Redis，也不依赖任何外部缓存服务，直接运行程序即可。
+在网页登记后，服务会定期查询微助教，按配置处理普通和 GPS 签到。遇到二维码签到，服务在本机生成二维码图片，**需要本人扫码完成**。邮件通知可选。
 
-## 功能概览
+> 适合个人单实例使用。应用没有登录保护，默认只在本机开放。请仅使用本人有权使用的账号，遵守课程和平台规则。本项目与微助教官方无关联。
 
-- 按 OpenID 自动轮询微助教的可签到列表（默认每 8 秒）
-- 多个 OpenID 并发轮询，单个用户失效不会阻塞其他用户
-- 普通签到、GPS 签到、二维码签到提醒
-- 二维码签到：由后端本地生成二维码 PNG，不依赖外部二维码服务；可选邮件通知
-- Web 页面：`/home`、`/submit`、`/history`、`/settings`
-- 本地持久化：`data/store.json` 保存监控池、GPS、二维码缓存、签到冷却和事件队列
-- 单实例运行：同一份数据文件只应由一个程序进程使用
+## 跑起来
 
-## 相比原版的变化
+点击 GitHub 的 **Code → Download ZIP** 并解压，或用 Git 克隆仓库。在包含 `go.mod` 的目录打开终端，选一种启动方式即可。首次启动需要联网下载依赖或镜像。
 
-| 项目 | 原版 | 当前版本 |
-|---|---|---|
-| 状态存储 | Redis | 本地 `data/store.json` |
-| 运行前置 | 需要启动 Redis | 无需任何外部服务 |
-| 二维码图片 | 依赖外网二维码服务，网络不好时可能不显示 | 后端本地生成 PNG |
-| 数据持久化 | 取决于 Redis 配置 | 文件持久化，随 `data/` 目录一起备份 |
+### 已装 Docker Desktop 或 Docker Compose
 
----
-
-# 微助教签到助手
-
-一个运行在本机/服务器上的小工具：通过 Web 页面管理 OpenID 监控，自动轮询可签到列表。
-
-## 免责声明
-
-- 本项目与“微助教 / teachermate”无任何关联。
-- 请在遵守所在组织/课程/平台规则的前提下使用。
-
-## 功能
-
-- 自动轮询 OpenID 的可签到列表（按 `app.interval` 秒）
-- 多个 OpenID 并发轮询，单个用户请求变慢或失效不会阻塞其他用户
-- 普通签到 / GPS 签到 / 二维码签到提醒
-- 二维码签到：触发后可发送邮件，并提供二维码页面（自动更新二维码）
-- Web 页面：`/home`、`/submit`、`/history`、`/settings`
-- 本机数据持久化（默认在 `data/` 目录）
-
-## 运行前准备
-
-- Go 1.20+（本机运行时需要）
-- 无需额外的数据库或缓存服务：所有运行状态保存在本地 `data/store.json`
-
-## 快速开始（本机运行，Windows）
-
-1) 启动服务
-
-```powershell
-go run .
-```
-
-2) 打开页面
-
-- http://localhost:8080/home
-
-## Docker 运行
-
-### 方式一：docker-compose
-
-```bash
+```sh
 docker compose up -d --build
 ```
 
-启动后：
+打开 [本机首页 · 18080](http://localhost:18080/home)。关掉终端后容器仍会运行。用 `docker compose stop` 停止，`docker compose start` 再次启动。
 
-- 应用：http://localhost:18080/home
+### 已装 Go
 
-数据持久化：默认使用 Docker 命名卷 `app-data` 和 `app-local`。首次运行时配置文件会自动创建，容器以非 root 用户运行。
-如需在宿主机直接查看数据，可将两个命名卷改成绑定挂载，并确保目录对容器用户（UID 65532）可写。
+推荐使用与自动检查一致的 Go 1.25。
 
-
-### 方式二：纯 Docker
-
-```bash
-docker build -t wzj-sign:local .
-
-docker run -d \
-  --name wzj_sign \
-  -p 18080:8080 \
-  -e PORT=8080 \
-  -e SERVER_ADDRESS=http://localhost:18080 \
-  -v %CD%/data:/app/data \
-  wzj-sign:local
-```
-
-如需使用 `config.yml`：可额外挂载 `-v %CD%/local/config.yml:/app/config.yml:ro`（也可以不提供，直接使用默认值 + 设置页）。
-
-
-## 配置与数据（重要）
-
-### 1) 非敏感配置：config.yml（可选）
-
-不提供 `config.yml` 也能启动（使用默认值）。
-
-推荐把真实配置放在：`local/config.yml`（已被 `.gitignore` 忽略，适合放个人/本机配置）。
-
-
-模板文件：`examples/config.example.yml`（复制一份到 `local/config.yml` 再修改）。
-
-首次运行时如果检测到你还没有任何 `config.yml`，程序会尝试自动从 `examples/config.example.yml` 生成一份 `local/config.yml` 作为起点（不会覆盖你已有的文件）。
-
-### 2) 敏感配置：data/secrets.json（本机）
-
-敏感字段（如邮箱 SMTP 密码）不要放在 `config.yml`。
-
-创建文件：`data/secrets.json`（模板：`examples/secrets.example.json`）。
-
-说明：
-
-- 启动时会优先读取 `data/secrets.json` 覆盖密码类配置
-- 设置页更新邮箱密码时，也只会写入 `data/secrets.json`（不会回显密码）
-
-### 3) 本机持久化文件（默认在 data/）
-
-- `data/appconfig.json`：UI 配置（不含密码）
-- `data/frontend_settings.json`：默认邮箱、GPS 标签等
-- `data/secrets.json`：敏感信息（密码类）
-- `data/store.json`：运行状态（监控池、GPS、二维码缓存、签到冷却与事件队列等）
-
-首次运行时这些 `data/*.json` 可能不存在，程序会自动创建（不会覆盖已有内容）。
-
-> `data/store.json` 由程序自动维护，请勿在程序运行时手动编辑；同一份数据文件只应由一个程序实例使用。
-
-## Web 页面说明
-
-- `/settings`：保存默认邮箱、管理 GPS 标签、配置邮件发送与拟真延迟
-- `/submit`：粘贴 OpenID 或包含 openid 的链接，选择 GPS 标签并提交
-- `/home`：运行概览与使用说明
-- `/history`：查看本机记录，开始/停止轮询，可再次打开二维码页面
-
-## 二维码签到（常见坑）
-
-- 二维码签到与 GPS 签到互不影响。
-- 当检测到二维码签到时：
-  - 可发送邮件，邮件链接通常形如：`/static/qr.html?sign=...&course=...`
-  - 二维码页会轮询后端接口获取二维码并自动刷新
-- 扫码后 OpenID 可能会立刻失效；如需继续监控通常需要重新获取新的 OpenID
-
-## 常见问题（Windows）
-
-### 1) 端口被占用
-
-如果 8080 被占用：
-
-```powershell
-$env:PORT=8081
-$env:SERVER_ADDRESS="http://localhost:8081"
+```sh
 go run .
 ```
 
-也可以使用脚本：
+打开 [本机首页 · 8080](http://localhost:8080/home)。保持终端打开，按 `Ctrl+C` 停止。
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\run-local.ps1 -Port 8081
-```
+**怎样判断启动成功？** 首页的监控数量显示为数字，就表示页面已连上后端。第一次看到 `0` 很正常，还没有登记任何账号。
 
-### 2) config.yml 编码问题
+## 第一次使用
 
-请确保 `config.yml` 为 UTF-8 编码，否则可能出现 `invalid trailing UTF-8 octet`。
+1. **设置**　保存默认邮箱，添加一个 GPS 标签，坐标按 `经度,纬度` 填写。当前提交页需要这两项，即使不开邮件通知也要填邮箱。只想使用网页提醒时，保持发信服务关闭即可。
+2. **提交**　粘贴 32 位 OpenID 或包含它的链接，选中标签后提交。看到“已加入监控池”表示登记成功，签到结果请以微助教为准。
+3. **历史**　保持页面打开以接收提醒。弹窗被浏览器拦截时，在对应事件上点“再次打开”。历史页显示的是当前浏览器收到和保存的记录，换设备后不会同步。
 
-> 提示：Windows 上常见端口冲突（例如 Steam 占用 8080）。如果你坚持使用 8080，请先关闭对应程序或修改端口。
+**一次登记能用多久？** 最长 4 小时，登录失效会提前结束。若提示“暂时无法验证”，先检查网络，稍后再试。如果提示“登录信息已失效”，再更新 OpenID。
 
-## 致谢
+**关掉网页会停吗？** 关闭网页或点“暂停提醒”只影响浏览器。服务端仍会查询，默认每 8 秒一轮。要全部停止，请按上面的方式停止容器或 Go 进程。重启后，尚未过期的登记会继续生效。
 
-- 感谢原项目作者 Azuka753 的开源工作。
+## 已经在用旧版？
+
+- 默认访问范围改为本机。需要从另一台设备访问时，请先看[远程访问说明](docs/operations.md#远程访问)。
+- 数据格式和 Compose 卷名保持不变。升级前请停服备份，避免两个进程同时写入同一份数据。
+- [改端口、配置邮件、备份与排错](docs/operations.md) · [代码结构与测试](CONTRIBUTING.md)
+
+## 项目来源
+
+本项目基于 [Azuka753/wzj_sign_public](https://github.com/Azuka753/wzj_sign_public) 改造，由 [zsj06](https://github.com/zsj06) 维护。感谢 Azuka753 提供原始实现。本仓库将 Redis 存储替换为本地文件，并在服务端直接生成二维码图片。
