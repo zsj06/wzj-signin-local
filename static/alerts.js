@@ -105,6 +105,7 @@
 	function markSeen(id) {
 		readSeen();
 		seen.add(id);
+		window.wzjReminders?.accounts(alerts, seen);
 		try {
 			localStorage.setItem(seenKey, JSON.stringify([...seen].slice(-200)));
 		} catch {
@@ -170,9 +171,10 @@
 	if (modal) new MutationObserver(presentNext).observe(modal, { attributes: true, attributeFilter: ["aria-hidden"] });
 	document.getElementById("removeMonitorDialog")?.addEventListener("close", presentNext);
 	window.addEventListener("storage", (event) => {
-		if (event.key !== seenKey || !currentPopup) return;
+		if (event.key !== seenKey) return;
 		readSeen();
-		if (seen.has(currentPopup)) popup.close();
+		window.wzjReminders?.accounts(alerts, seen);
+		if (currentPopup && seen.has(currentPopup)) popup.close();
 	});
 
 	function formatTime(at) {
@@ -184,8 +186,13 @@
 	function show(index) {
 		const item = alerts[index];
 		panel.hidden = !item;
-		const marker = alerts.some((a) => a.reason === "invalid") ? "登录失效" : "登记到期";
-		document.title = item ? "【" + marker + "】" + originalTitle : originalTitle;
+		readSeen();
+		if (window.wzjReminders) {
+			window.wzjReminders.accounts(alerts, seen);
+		} else {
+			const marker = alerts.some((a) => a.reason === "invalid") ? "登录失效" : "登记到期";
+			document.title = item ? "【" + marker + "】" + originalTitle : originalTitle;
+		}
 		selected = item ? item.id : "";
 		failure.textContent = "";
 		syncRenewal();

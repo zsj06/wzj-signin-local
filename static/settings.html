@@ -4,7 +4,7 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>设置 · 微助教签到助手 · 本地版</title>
-		<link rel="stylesheet" href="/static/app.css?v=local-4" />
+		<link rel="stylesheet" href="/static/app.css?v=local-7" />
 		<link rel="stylesheet" href="/static/alerts.css?v=local-5" />
 	</head>
 
@@ -39,6 +39,32 @@
 
 					<section class="pageGrid settings">
 						<div class="stack">
+							<section class="card browserNotifications" aria-labelledby="browserSettingsTitle">
+								<h2 id="browserSettingsTitle">浏览器提醒</h2>
+								<p class="sub">扫码签到、OpenID 失效或登记到期时提醒你。更改会自动保存在当前浏览器中。</p>
+
+								<div class="browserOption">
+									<label for="flashTitleEnabled">
+										<input type="checkbox" id="flashTitleEnabled" aria-describedby="flashTitleHelp" checked />
+										标签页标题闪烁
+									</label>
+									<p class="help" id="flashTitleHelp">仅在页面处于后台时闪烁，回到页面即停止。</p>
+								</div>
+
+								<div class="browserOption">
+									<label for="desktopNotifyEnabled">
+										<input type="checkbox" id="desktopNotifyEnabled" aria-describedby="desktopNotifyHelp desktopNotifyStatus" />
+										桌面通知
+									</label>
+									<p class="help" id="desktopNotifyHelp">需在浏览器中允许通知。通知不播放提示音。</p>
+									<div class="small-actions">
+										<button class="pill" id="testDesktopNotify" type="button" disabled>发送测试通知</button>
+										<span id="desktopNotifyStatus" role="status" aria-live="polite">桌面通知未开启</span>
+									</div>
+								</div>
+								<div id="browserSettingsStatus" role="status" aria-live="polite"></div>
+							</section>
+
 							<div class="card">
 								<h2>GPS 标签</h2>
 								<p class="sub">维护一组“标签 → 经纬度”，提交页按标签选择</p>
@@ -160,7 +186,8 @@
 			</div>
 		</div>
 
-		<script src="/static/app.js?v=local-6"></script>
-		<script src="/static/alerts.js?v=local-5"></script>
+		<script src="/static/notifications.js?v=local-7"></script>
+		<script src="/static/app.js?v=local-7"></script>
+		<script src="/static/alerts.js?v=local-7"></script>
 	</body>
 </html>

@@ -270,6 +270,7 @@
 			let event = events.find((e) => e && e.type === "qr" && e.openId === openId &&
 				String(e.signId) === signId && String(e.courseId || "") === courseId);
 			if (!event) {
+				window.wzjReminders?.qr(item);
 				event = { type: "qr", openId, signId, courseId, url: item.url, ts: Date.now() };
 				events.unshift(event);
 				changed = true;
@@ -802,7 +803,8 @@
 		if (stopBtn) {
 			stopBtn.addEventListener("click", () => {
 				stopPendingQrPoll();
-				openModal("浏览器提醒已暂停，后台查询仍在继续。");
+				window.wzjReminders?.stopQR();
+				openModal("扫码提醒已暂停，账号失效和到期提醒仍会显示。");
 			});
 		}
 	}
