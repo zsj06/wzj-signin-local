@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 
+	"wzj_signin/examples"
+
 	"github.com/spf13/viper"
 )
 
@@ -211,15 +213,6 @@ func maybeSeedLocalConfig() error {
 		return fmt.Errorf("stat %s: %w", filepath.Join("config", "config.yml"), cfgDirErr)
 	}
 
-	examplePath := filepath.Join("examples", "config.example.yml")
-	b, err := os.ReadFile(examplePath)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return fmt.Errorf("read %s: %w", examplePath, err)
-	}
-
 	target := filepath.Join(localDir, "config.yml")
 	f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -230,7 +223,7 @@ func maybeSeedLocalConfig() error {
 	}
 	defer f.Close()
 
-	if _, err := f.Write(b); err != nil {
+	if _, err := f.WriteString(examples.ConfigYAML); err != nil {
 		return fmt.Errorf("write %s: %w", target, err)
 	}
 	return nil

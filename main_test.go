@@ -1,61 +1,79 @@
 package main
 
 import (
-	"sync"
+	"errors"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"wzj_signin/db"
 	"wzj_signin/model"
+	"wzj_signin/service"
 )
 
-func TestOpenIDFromUserKey(t *testing.T) {
-	tests := []struct {
-		name string
-		key  string
-		want string
-	}{
-		{name: "valid", key: "wzj:user:0123456789abcdef", want: "0123456789abcdef"},
-		{name: "trims whitespace", key: "wzj:user:  abc  ", want: "abc"},
-		{name: "other key", key: "wzj:gps:abc", want: "wzj:gps:abc"},
-		{name: "prefix only", key: "wzj:user:", want: ""},
+func seedMonitors(t *testing.T, ids ...string) {
+	t.Helper()
+	t.Setenv("STORE_PATH", filepath.Join(t.TempDir(), "store.json"))
+	if err := db.InitStore(); err != nil {
+		t.Fatal(err)
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := openIDFromUserKey(tt.key); got != tt.want {
-				t.Fatalf("openIDFromUserKey(%q) = %q, want %q", tt.key, got, tt.want)
-			}
-		})
+	for _, id := range ids {
+		if err := db.RegisterMonitor(id, "test@example.com", ""); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
-func TestPollOpenIDsFetchesUsersConcurrently(t *testing.T) {
+func TestPollMonitorsConcurrent(t *testing.T) {
+	seedMonitors(t, "user-a", "user-b", "user-c")
 	const users = 3
 	started := make(chan struct{}, users)
 	release := make(chan struct{})
-	var once sync.Once
-
 	done := make(chan struct{})
 	go func() {
-		pollOpenIDs([]string{"user-a", "user-b", "user-c"}, users, func(string) ([]model.SignData, error) {
+		defer close(done)
+		pollMonitors(db.Monitors(), users, func(string) ([]model.SignData, error) {
 			started <- struct{}{}
-			once.Do(func() { close(done) })
 			<-release
 			return nil, nil
 		})
 	}()
-
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("no user fetch started")
-	}
-
-	for i := 1; i < users; i++ {
+	defer func() { close(release); <-done }()
+	for i := 0; i < users; i++ {
 		select {
 		case <-started:
-		case <-time.After(time.Second):
-			t.Fatalf("only %d user fetches started; expected concurrent fetches", i+1)
+		case <-time.After(2 * time.Second):
+			t.Fatalf("only %d user fetches started", i)
 		}
 	}
-	close(release)
+}
+
+func TestPollMonitorsRespectsAccountChanges(t *testing.T) {
+	seedMonitors(t, "a", "b", "c", "d", "e")
+	if err := db.SetMonitorPaused("d", true); err != nil {
+		t.Fatal(err)
+	}
+	pollMonitors(db.Monitors(), 1, func(id string) ([]model.SignData, error) {
+		switch id {
+		case "a":
+			if err := db.SetMonitorPaused("b", true); err != nil {
+				t.Error(err)
+			}
+			if err := db.RegisterMonitor("a", "new@example.com", ""); err != nil {
+				t.Error(err)
+			}
+			return nil, service.ErrInvalidOpenID
+		case "c":
+			return nil, service.ErrInvalidOpenID
+		case "e":
+			return nil, errors.New("temporary outage")
+		default:
+			t.Errorf("polled paused monitor %q", id)
+			return nil, nil
+		}
+	})
+	got := db.Monitors()
+	if len(got) != 4 || got[0].OpenID != "a" || !got[1].Paused || got[2].OpenID != "d" || got[3].OpenID != "e" {
+		t.Fatalf("unexpected monitors: %+v", got)
+	}
 }

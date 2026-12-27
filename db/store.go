@@ -25,10 +25,12 @@ const (
 
 // entry 是单个 key 的存储结构。ExpireAt 为 0 表示永不过期。
 type entry struct {
-	Kind     string   `json:"kind"`
-	Value    string   `json:"value,omitempty"`
-	List     []string `json:"list,omitempty"`
-	ExpireAt int64    `json:"expireAt,omitempty"` // UnixNano
+	Paused   bool          `json:"paused,omitempty"`
+	stopped  chan struct{} // Only used for canceling delayed tasks, never persisted.
+	Kind     string        `json:"kind"`
+	Value    string        `json:"value,omitempty"`
+	List     []string      `json:"list,omitempty"`
+	ExpireAt int64         `json:"expireAt,omitempty"` // UnixNano
 }
 
 type storeFile struct {
@@ -42,29 +44,32 @@ var (
 )
 
 // InitStore 从本地 JSON 文件加载数据，并清理过期 key 与上次残留的 in-flight 锁。
-func InitStore() {
+func InitStore() error {
+	mu.Lock()
+	defer mu.Unlock()
+	storePath = defaultStorePath
+	data = storeFile{Keys: make(map[string]*entry)}
 	if p := strings.TrimSpace(os.Getenv("STORE_PATH")); p != "" {
 		storePath = p
 	}
 	if err := os.MkdirAll(filepath.Dir(storePath), 0o755); err != nil {
-		log.Fatalf("create store dir: %v", err)
+		return fmt.Errorf("create store dir: %w", err)
 	}
 
 	if raw, err := os.ReadFile(storePath); err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			log.Fatalf("read store %s: %v", storePath, err)
+			return fmt.Errorf("read store %s: %w", storePath, err)
 		}
 	} else if len(raw) > 0 {
 		var f storeFile
 		if err := json.Unmarshal(raw, &f); err != nil {
-			log.Fatalf("parse store %s: %v", storePath, err)
+			return fmt.Errorf("parse store %s: %w", storePath, err)
 		}
 		if f.Keys != nil {
 			data = f
 		}
 	}
 
-	mu.Lock()
 	now := time.Now().UnixNano()
 	changed := false
 	for k, e := range data.Keys {
@@ -78,10 +83,8 @@ func InitStore() {
 			log.Printf("store cleanup persist failed: %v", err)
 		}
 	}
-	count := len(data.Keys)
-	mu.Unlock()
-
-	log.Printf("file store loaded: %s (%d keys)", storePath, count)
+	log.Printf("file store loaded: %s (%d keys)", storePath, len(data.Keys))
+	return nil
 }
 
 func expired(e *entry, now int64) bool {

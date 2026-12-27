@@ -249,7 +249,8 @@
 	let monitoredIndex = 0;
 	let pendingQrLastShownByOpenId = Object.create(null);
 
-	const monitorCount = $id("monitorCount");
+	// The home panel counts active and paused registrations together.
+	const monitorCount = $id("monitorList") ? null : $id("monitorCount");
 	const pollHint = $id("pollHint");
 
 	async function refreshMonitoredOpenIds() {
@@ -297,7 +298,7 @@
 			return;
 		}
 		const n = Array.isArray(monitoredOpenIds) ? monitoredOpenIds.length : 0;
-		pollHint.textContent = `正在接收提醒：${n} 个 OpenID`;
+		pollHint.textContent = n ? `正在接收提醒：${n} 个 OpenID` : "提醒已开启，等待后台监控开始。";
 	}
 
 	function stopPendingQrPoll() {
@@ -316,12 +317,9 @@
 		const generation = pollGeneration;
 		const list = await refreshMonitoredOpenIds();
 		if (generation !== pollGeneration) return [];
-		if (list && list.length === 0) {
-			stopPendingQrPoll();
-			return list;
-		}
 		setPollHint();
 
+		let nextRefresh = Date.now() + 18000;
 		let busy = false;
 		pendingQrTimer = setInterval(async () => {
 			if (busy || !loadPollState().enabled) return;
@@ -336,10 +334,10 @@
 
 		async function pollOnce() {
 
-			if (!monitoredOpenIds.length || monitoredIndex % 15 === 0) {
+			if (Date.now() >= nextRefresh) {
+				nextRefresh = Date.now() + 18000;
 				const fresh = await refreshMonitoredOpenIds();
 				if (generation !== pollGeneration) return;
-				if (fresh && !fresh.length) return stopPendingQrPoll();
 				setPollHint();
 				if (!fresh) return;
 			}
@@ -758,7 +756,7 @@
 			startBtn.addEventListener("click", async () => {
 				const list = await startPendingQrPollAll();
 				if (!list) return openModal("暂时无法读取监控池，页面会自动重试。");
-				if (!list.length) return openModal("监控池为空，请先在提交页登记。");
+				if (!list.length) return openModal("提醒已开启。请在主页继续监控或提交新账号。");
 				openModal("浏览器提醒已开启，请保持页面打开。");
 			});
 		}
@@ -969,6 +967,9 @@
 			if (ok) renderAll();
 		});
 	}
+	document.addEventListener("monitorschanged", () => {
+		if (loadPollState().enabled) startPendingQrPollAll();
+	});
 	const initPoll = loadPollState();
 	if (initPoll.enabled) startPendingQrPollAll();
 	else {

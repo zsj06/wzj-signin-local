@@ -1,6 +1,8 @@
 package server
 
 import (
+	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -10,41 +12,40 @@ import (
 	"github.com/spf13/viper"
 )
 
-func Start() error {
+func Listen() (net.Listener, error) {
+	addr := listenAddress(viper.GetString("server.addr"))
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("无法监听 %s，请检查端口是否已占用，或设置 PORT 更换端口：%w", addr, err)
+	}
+	return listener, nil
+}
+
+func NewRouter(assets fs.FS) (*gin.Engine, error) {
+	static, err := fs.Sub(assets, "static")
+	if err != nil {
+		return nil, err
+	}
+	files := http.FS(static)
 	// Request URLs may contain an OpenID or a QR token.
 	r := gin.New()
 	r.Use(gin.Recovery())
 	if err := r.SetTrustedProxies([]string{"127.0.0.1", "::1"}); err != nil {
-		return err
+		return nil, err
 	}
 
-	// 1) 入口：根路径直接到主页（更简洁）
-	r.GET("/", func(c *gin.Context) {
-		c.Redirect(http.StatusFound, "/home")
-	})
+	r.GET("/", func(c *gin.Context) { c.Redirect(http.StatusFound, "/home") })
+	for _, route := range []string{"/home", "/submit", "/history", "/settings", "/about"} {
+		route := route
+		r.GET(route, func(c *gin.Context) { c.FileFromFS(route+".html", files) })
+		r.GET(route+"/", func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, route) })
+	}
+	r.StaticFS("/static", files)
 
-	// 2) 友好路由：不带 .html
-	r.GET("/home", func(c *gin.Context) { c.File("./static/home.html") })
-	r.GET("/home/", func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, "/home") })
-
-	r.GET("/submit", func(c *gin.Context) { c.File("./static/submit.html") })
-	r.GET("/submit/", func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, "/submit") })
-
-	r.GET("/history", func(c *gin.Context) { c.File("./static/history.html") })
-	r.GET("/history/", func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, "/history") })
-
-	r.GET("/settings", func(c *gin.Context) { c.File("./static/settings.html") })
-	r.GET("/settings/", func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, "/settings") })
-
-	r.GET("/about", func(c *gin.Context) { c.File("./static/about.html") })
-
-	// 3) 静态资源（CSS/JS/qr.html 等）
-	// 注意：Gin 不允许同时存在 /home 与 /home/*filepath，因此静态资源放到 /static
-	r.Static("/static", "./static") // 使用相对路径
-
-	// 4. API
 	r.POST("/register", RegisterOpenIDHandler)
 	r.GET("/openids", OpenIdsHandler)
+	r.GET("/api/monitors", ListMonitorsHandler)
+	r.POST("/api/monitors", UpdateMonitorHandler)
 	r.GET("/qr/:signId", QRCodeHandler)
 	r.GET("/qrimg/:signId", QRImageHandler)
 	r.GET("/qrws/start", StartQRCodeWSHandler)
@@ -57,7 +58,7 @@ func Start() error {
 	r.GET("/serverinfo", ServerInfoHandler)
 	r.GET("/notice", ServerNoticeHandler)
 
-	return r.Run(listenAddress(viper.GetString("server.addr")))
+	return r, nil
 }
 
 func listenAddress(configured string) string {

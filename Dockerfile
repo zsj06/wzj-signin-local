@@ -18,8 +18,6 @@ RUN mkdir -p /out/data /out/local \
 FROM gcr.io/distroless/base-debian12:nonroot
 WORKDIR /app
 COPY --from=build /out/wzj_sign /app/wzj_sign
-COPY static /app/static
-COPY examples/config.example.yml /app/examples/config.example.yml
 COPY --chown=nonroot:nonroot --from=build /out/data /app/data
 COPY --chown=nonroot:nonroot --from=build /out/local /app/local
 VOLUME ["/app/data", "/app/local"]

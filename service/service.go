@@ -65,11 +65,6 @@ func GetAllSigns(openId string) ([]model.SignData, error) {
 		return nil, fmt.Errorf("read active signs response: %w", err)
 	}
 	if strings.Contains(string(body), "登录信息失效") {
-		// 1s后过期
-		if _, err := db.Expire("wzj:user:"+openId, 1*time.Second); err != nil {
-			log.Println("Error setting key:", err)
-			return nil, err
-		}
 		return nil, ErrInvalidOpenID
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
@@ -113,7 +108,11 @@ func GetUserLocation(openId string) (float64, float64, bool) {
 }
 
 // 提交签到
-func Signin(sign model.SignData, openId string) {
+func Signin(sign model.SignData, monitor db.Monitor) {
+	if !monitor.Active() {
+		return
+	}
+	openId := monitor.OpenID
 	r := rand.New(rand.NewSource(time.Now().UnixNano()))
 	// 生成0到1000之间的随机整数
 	randomNum := r.Intn(1001)
@@ -157,7 +156,12 @@ func Signin(sign model.SignData, openId string) {
 		mail_content := "立刻点击下方二维码网址（或复制到浏览器打开），使用微信扫一扫完成签到。\n签到完成后之前提交的OpenID可能会立刻失效，如果需要再次监控需要重新添加新的OpenID到监控池。\n二维码页面：" + qrPage
 
 		// 给前端一个可轮询的 pending 提示（方便弹窗/新标签页打开）
-		_ = db.Set("wzj:qr:pending:"+openId, fmt.Sprintf("%d,%d", courseId, signId), 10*time.Minute)
+		if err := monitor.SetPendingQR(fmt.Sprintf("%d,%d", courseId, signId)); err != nil {
+			if !errors.Is(err, db.ErrNotFound) {
+				log.Println("Save QR reminder:", err)
+			}
+			return
+		}
 
 		go qr.InitQrSign(courseId, signId)
 		mail.SendEmail(mail_title, mail_content, FindEmailByOpenId(openId))
@@ -167,7 +171,9 @@ func Signin(sign model.SignData, openId string) {
 	// 3. 延时处理
 	if sign.IsGPS == 1 || ((sign.IsGPS + sign.IsQR) == 0) {
 		log.Println(randomNum, "delay for", delay)
-		time.Sleep(time.Duration(delay) * time.Second)
+		if !monitor.Wait(time.Duration(delay) * time.Second) {
+			return
+		}
 	}
 
 	// 4. 再次检查重复
@@ -237,6 +243,9 @@ func Signin(sign model.SignData, openId string) {
 		req.Header.Set("lon", lonStr)
 	}
 
+	if !monitor.Active() {
+		return
+	}
 	// ================= 发送请求 =================
 	response, err := httpClient.Do(req)
 	if err != nil {
@@ -248,6 +257,9 @@ func Signin(sign model.SignData, openId string) {
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
 		log.Println(randomNum, "Error reading Signin response:", err)
+		return
+	}
+	if !monitor.Active() {
 		return
 	}
 	bodyStr := string(body)
@@ -282,10 +294,9 @@ func Signin(sign model.SignData, openId string) {
 		}
 
 		if b, err := json.Marshal(evt); err == nil {
-			key := "wzj:evt:" + openId
-			_, _ = db.LPush(key, string(b))
-			_ = db.LTrim(key, 0, 49)
-			_, _ = db.Expire(key, 24*time.Hour)
+			if err := monitor.AddEvent(string(b)); err != nil && !errors.Is(err, db.ErrNotFound) {
+				log.Println("Save event:", err)
+			}
 		}
 	}
 

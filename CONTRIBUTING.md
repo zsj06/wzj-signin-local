@@ -19,6 +19,18 @@
 | 状态文件与过期时间 | [db/store.go](db/store.go) |
 | 页面、样式和交互 | [static/](static/)，无需前端打包 |
 
+## 构建 Windows 单文件版
+
+在 Windows 的 PowerShell 中执行以下命令，生成 x64 桌面版。构建环境需要 Go，运行环境无需 Go。前端资源与默认配置在编译时嵌入，修改后需要重新构建。
+
+```powershell
+$env:GOARCH = "amd64"
+$env:CGO_ENABLED = "0"
+go build -tags desktop -trimpath -ldflags="-s -w" -o dist/wzj-signin-local.exe .
+```
+
+桌面版从 EXE 所在目录读取数据并自动打开浏览器。常规 `go run .` 使用当前目录，不会自动打开浏览器。见 [Windows 构建与启动测试](.github/workflows/windows.yml)。
+
 ## 本地检查
 
 使用 Go 1.25，从项目根目录执行。测试用临时目录和模拟结果，避免读写真实账号数据。竞态检查需要支持 cgo 的环境。
@@ -29,7 +41,7 @@ go test ./...
 go test -race ./...
 ```
 
-改了前端时，有 Node.js 可以运行 `node --check static/app.js`。改了 Compose 配置时执行 `docker compose config --quiet`。完整检查见 [Checks](.github/workflows/checks.yml)。
+改了前端时，有 Node.js 可以运行 `node --check static/app.js && node --check static/monitors.js`。改了 Compose 配置时执行 `docker compose config --quiet`。完整检查见 [Checks](.github/workflows/checks.yml)。
 
 ## 提交前检查
 

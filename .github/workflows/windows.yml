@@ -1,0 +1,60 @@
+name: Windows EXE
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '0'
+      WZJ_NO_BROWSER: '1'
+      PORT: '18764'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+      - name: Run native desktop tests
+        run: go test -tags desktop ./...
+      - name: Build single-file executable
+        run: go build -trimpath -tags desktop -ldflags="-s -w" -o dist/wzj-signin-local.exe .
+      - name: Start from another directory with no external assets
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path dist/wzj-signin-local.exe).Path
+          $process = Start-Process -FilePath $exe -WorkingDirectory $env:RUNNER_TEMP -PassThru
+          try {
+            $base = "http://127.0.0.1:$env:PORT"
+            $ready = $false
+            for ($i = 0; $i -lt 20; $i++) {
+              if ($process.HasExited) { throw 'Startup failed' }
+              try {
+                $home = Invoke-WebRequest "$base/home" -TimeoutSec 2
+                $ready = $true
+                break
+              } catch { Start-Sleep -Milliseconds 500 }
+            }
+            if (!$ready -or $home.Content -notmatch 'monitors.js') { throw 'Dashboard unavailable' }
+            if (!(Test-Path dist/data/appconfig.json) -or !(Test-Path dist/local/config.yml)) {
+              throw 'Configuration must be created beside the EXE'
+            }
+            $list = Invoke-RestMethod "$base/api/monitors"
+            if ($null -eq $list.monitors -or $list.monitors.Count -ne 0) { throw 'Expected empty dashboard' }
+          } finally {
+            if (!$process.HasExited) { Stop-Process -Id $process.Id; $process.WaitForExit() }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wzj-signin-local-windows-x64
+          path: dist/wzj-signin-local.exe
+          if-no-files-found: error

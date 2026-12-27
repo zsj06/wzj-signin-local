@@ -5,7 +5,6 @@ import (
 	"log"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -45,37 +44,25 @@ func registerOpenID(c *gin.Context, fetch func(string) ([]model.SignData, error)
 		return
 	}
 
-	// OpenID 设定 4 小时过期
-	if err := db.Set("wzj:user:"+openId, value, 4*time.Hour); err != nil {
-		log.Println("Error setting wzj:user key:", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "保存 OpenID 失败"})
+	if err := db.RegisterMonitor(openId, value, location); err != nil {
+		log.Println("Register monitor:", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "无法保存登记，请检查数据目录的写入权限和剩余空间。"})
 		return
-	}
-
-	// 保存用户自定义经纬度（0 表示永不过期）
-	if location != "" {
-		err := db.Set("wzj:gps:"+openId, location, 0)
-		if err != nil {
-			log.Println("Error setting wzj:gps key:", err)
-			_ = db.Del("wzj:user:" + openId)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "保存 GPS 信息失败"})
-			return
-		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"ok": true, "message": "已加入监控池，有效期最长 4 小时。可在历史页查看提醒。"})
 }
 
 func OpenIdsHandler(c *gin.Context) {
-	keys := db.GetAllMatchedKeys("wzj:user:*")
-	openIds := make([]string, 0, len(keys))
-	for _, k := range keys {
-		if strings.HasPrefix(k, "wzj:user:") {
-			id := strings.TrimPrefix(k, "wzj:user:")
-			if strings.TrimSpace(id) != "" {
-				openIds = append(openIds, id)
-			}
+	monitors := db.Monitors()
+	openIds := make([]string, 0, len(monitors))
+	keys := make([]string, 0, len(monitors))
+	for _, m := range monitors {
+		if !m.Paused {
+			openIds = append(openIds, m.OpenID)
+			keys = append(keys, "wzj:user:"+m.OpenID)
 		}
 	}
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{"openIds": openIds, "count": len(openIds), "keys": keys})
 }

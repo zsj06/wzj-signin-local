@@ -4,7 +4,7 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>主页 · 微助教签到助手 · 本地版</title>
-		<link rel="stylesheet" href="/static/app.css?v=20251216_01" />
+		<link rel="stylesheet" href="/static/app.css?v=local-3" />
 	</head>
 	<body data-page="home">
 		<div class="shell">
@@ -34,51 +34,68 @@
 						</div>
 					</div>
 
+					<section class="card monitors" aria-labelledby="monitorTitle">
+						<div class="monitorHeader">
+							<h2 id="monitorTitle">监控管理</h2>
+							<div class="actions">
+								<button id="monitorRefresh" class="ghost" type="button">刷新</button>
+								<a class="pill primary" href="/submit">＋ 登记账号</a>
+							</div>
+						</div>
+						<div class="monitorSummary">
+							<span>监控中 <strong id="monitorCount">—</strong></span>
+							<span>已暂停 <strong id="pausedCount">—</strong></span>
+							<a href="/history">浏览器提醒 <span id="reminderStatus">查询中…</span> ›</a>
+						</div>
+						<p id="monitorError" role="alert"></p>
+						<p id="monitorNotice" role="status">正在读取监控列表…</p>
+						<div id="monitorEmpty" hidden>
+							<strong>还没有登记账号</strong>
+							<p>先在<a href="/settings">设置</a>中保存默认邮箱和 GPS 标签，再<a href="/submit">提交 OpenID</a>。</p>
+						</div>
+						<ul id="monitorList" aria-label="已登记账号"></ul>
+						<template id="monitorRow">
+							<li class="monitorRow">
+								<span class="monitorId mono" dir="ltr"></span>
+								<span class="monitorState"></span>
+								<span class="monitorTime">剩余 <strong></strong></span>
+								<div class="actions">
+									<button type="button" class="pill toggleMonitor"></button>
+									<button type="button" class="ghost removeMonitor">移除</button>
+								</div>
+							</li>
+						</template>
+						<p class="sub">每次登记最长 4 小时。暂停会停止后台查询，剩余时间仍会减少。已发出的请求无法撤回。</p>
+					</section>
+
 					<section class="pageGrid">
 						<div class="card tint">
-							<h2>概览</h2>
+							<h2 style="margin-bottom: 6px">数据统计</h2>
+							<p class="sub" style="margin-top: 0">只统计当前浏览器最近保存的 80 条事件</p>
 
-							<div class="split2" style="margin-top: 14px">
+							<div class="split2" style="margin-top: 12px">
 								<div class="kpi">
-									<div class="label">服务端监控的 OpenID 数量</div>
-									<div class="value" id="monitorCount">查询中…</div>
-									<div class="hint">每次登记最长 4 小时，登录失效会提前移除</div>
+									<div class="label">成功登记次数</div>
+									<div class="value" id="statTotalSubmit">0</div>
+									<div class="hint" id="statLastSubmit">最近一次：—</div>
 								</div>
 								<div class="kpi">
-									<div class="label">本页提醒</div>
-									<div class="value" id="reminderStatus">查询中…</div>
-									<div class="hint">在<a href="/history">历史页</a>控制提醒，接收时请保持页面打开</div>
+									<div class="label">二维码提醒与 GPS 成功次数</div>
+									<div class="value" id="statTotalQr">0</div>
+									<div class="hint" id="statLastQr">最近一次：—</div>
 								</div>
 							</div>
 
-							<div class="softBlock" style="margin-top: 14px">
-								<h2 style="margin-bottom: 6px">数据统计</h2>
-								<p class="sub" style="margin-top: 0">只统计当前浏览器最近保存的 80 条事件</p>
-
-								<div class="split2" style="margin-top: 12px">
-									<div class="kpi">
-										<div class="label">成功登记次数</div>
-										<div class="value" id="statTotalSubmit">0</div>
-										<div class="hint" id="statLastSubmit">最近一次：—</div>
-									</div>
-									<div class="kpi">
-										<div class="label">二维码提醒与 GPS 成功次数</div>
-										<div class="value" id="statTotalQr">0</div>
-										<div class="hint" id="statLastQr">最近一次：—</div>
-									</div>
-								</div>
-
-								<div style="margin-top: 14px">
-									<div class="label" style="font-size: 12px; color: var(--muted)">近 7 天签到提醒次数</div>
-									<div
-										id="statChart"
-										style="margin-top: 10px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 92px"
-									></div>
-									<div
-										id="statChartLabels"
-										style="margin-top: 8px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; font-size: 11px; color: var(--muted); text-align: center"
-									></div>
-								</div>
+							<div style="margin-top: 14px">
+								<div class="label" style="font-size: 12px; color: var(--muted)">近 7 天签到提醒次数</div>
+								<div
+									id="statChart"
+									style="margin-top: 10px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 92px"
+								></div>
+								<div
+									id="statChartLabels"
+									style="margin-top: 8px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; font-size: 11px; color: var(--muted); text-align: center"
+								></div>
 							</div>
 						</div>
 
@@ -91,7 +108,7 @@
 									<li>在<a href="/settings">设置</a>中保存默认邮箱，并添加 GPS 标签（经度,纬度）。发信服务可选。</li>
 									<li>打开<a href="/submit">提交</a>，粘贴 OpenID 或链接，选择标签后提交。看到“已加入监控池”才算登记成功。</li>
 									<li>保持页面打开以接收提醒。遇到二维码签到，需要本人扫码。弹窗被拦截时可从<a href="/history">历史</a>重新打开。</li>
-									<li>暂停浏览器提醒不会停止后台查询。要全部停止，请关闭服务进程或容器。</li>
+									<li>在主页暂停、继续或移除账号。历史页只控制浏览器提醒，关闭页面不会停止后台查询。</li>
 								</ol>
 							</div>
 
@@ -105,6 +122,17 @@
 				</main>
 			</div>
 		</div>
+
+		<dialog id="removeMonitorDialog" class="modal-panel" aria-labelledby="removeTitle" aria-describedby="removeDescription">
+			<form method="dialog">
+				<header class="modal-head"><h2 class="modal-title" id="removeTitle">移除账号</h2></header>
+				<div class="modal-body" id="removeDescription">确认移除 <strong class="mono" dir="ltr"></strong>？<br />服务端将删除该账号的登记、GPS 信息和待收事件。浏览器历史和设置页的 GPS 标签会保留。再次监控需要重新登记。</div>
+				<footer class="modal-foot">
+					<button class="ghost" value="cancel" autofocus>取消</button>
+					<button class="pill" value="remove">确认移除</button>
+				</footer>
+			</form>
+		</dialog>
 
 		<div class="modal" id="modal" aria-hidden="true">
 			<div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
@@ -120,44 +148,7 @@
 			</div>
 		</div>
 
-		<script>
-			(() => {
-				const chart = document.getElementById("statChart");
-				const labels = document.getElementById("statChartLabels");
-				if (!chart || !labels) return;
-				// 兜底：若外部脚本未能及时渲染，至少展示近7天日期与占位柱
-				if (chart.childElementCount > 0 || labels.childElementCount > 0) return;
-
-				const days = [];
-				const now = new Date();
-				now.setHours(0, 0, 0, 0);
-				for (let i = 6; i >= 0; i--) days.push(new Date(now.getTime() - i * 86400000));
-
-				chart.innerHTML = "";
-				labels.innerHTML = "";
-
-				const empty = document.createElement("div");
-				empty.className = "chartEmpty";
-				empty.textContent = "近 7 天暂无签到提醒记录";
-				chart.appendChild(empty);
-
-				days.forEach((d) => {
-					const bar = document.createElement("div");
-					bar.style.height = "8px";
-					bar.style.borderRadius = "12px";
-					bar.style.border = "1px solid var(--border)";
-					bar.style.background = "rgba(234, 210, 215, 0.35)";
-					bar.style.opacity = "0.55";
-					chart.appendChild(bar);
-
-					const lab = document.createElement("div");
-					const mm = String(d.getMonth() + 1).padStart(2, "0");
-					const dd = String(d.getDate()).padStart(2, "0");
-					lab.textContent = `${mm}/${dd}`;
-					labels.appendChild(lab);
-				});
-			})();
-		</script>
-		<script src="/static/app.js?v=local-2"></script>
+		<script src="/static/app.js?v=local-3"></script>
+		<script src="/static/monitors.js?v=local-3"></script>
 	</body>
 </html>

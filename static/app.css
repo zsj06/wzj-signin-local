@@ -592,3 +592,241 @@ body {
 		display: none;
 	}
 }
+
+/* Account management */
+.monitors {
+	margin-bottom: 16px;
+}
+
+.monitorHeader,
+.monitorSummary {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.monitorHeader {
+	justify-content: space-between;
+}
+
+.monitorHeader h2 {
+	font-size: 18px;
+}
+
+.monitorHeader .primary {
+	background: #82505e;
+	color: white;
+}
+
+.monitorSummary {
+	margin: 12px 0;
+	font-size: 13px;
+	color: #65535a;
+	gap: 6px 20px;
+}
+
+.monitorSummary strong {
+	color: var(--text);
+	font-size: 17px;
+	font-variant-numeric: tabular-nums;
+}
+
+.main a:not(.pill, .ghost) {
+	color: #834758;
+	text-underline-offset: 3px;
+}
+
+.monitorSummary a {
+	margin-left: auto;
+	text-decoration: none;
+}
+
+#monitorList {
+	margin: 0 0 12px;
+	padding: 0;
+	list-style: none;
+}
+
+.monitorRow {
+	display: grid;
+	grid-template-columns: 1.3fr 1fr 1.3fr auto;
+	align-items: center;
+	gap: 10px;
+	padding: 12px 0;
+	border-top: 1px solid var(--border);
+	font-size: 14px;
+}
+
+.monitorRow:last-child {
+	border-bottom: 1px solid var(--border);
+}
+
+.monitorId {
+	font-weight: 600;
+}
+
+.monitorState {
+	display: inline-flex;
+	gap: 6px;
+	align-items: center;
+	justify-self: start;
+	background: #e5f2eb;
+	color: #29614b;
+	font-size: 12px;
+	font-weight: 600;
+	border-radius: 20px;
+	padding: 5px 10px;
+}
+
+.monitorState::before {
+	content: "";
+	width: 6px;
+	height: 6px;
+	background: currentColor;
+	border-radius: 50%;
+}
+
+[data-state="paused"] .monitorState {
+	background: #f8efdb;
+	color: #835923;
+}
+
+[data-state="expired"] .monitorState {
+	background: #efeced;
+	color: var(--muted);
+}
+
+.monitorTime {
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.monitorTime strong {
+	font: 600 15px ui-monospace, Consolas, monospace;
+	color: var(--text);
+}
+
+.monitorRow .removeMonitor {
+	background: transparent;
+	color: #953950;
+}
+
+#monitorEmpty,
+#monitorError,
+#monitorNotice {
+	padding: 12px;
+	border-radius: var(--radius-sm);
+	margin: 10px 0;
+	font-size: 13px;
+	background: #edf4ef;
+	color: #2d5b47;
+	line-height: 1.6;
+}
+
+#monitorEmpty {
+	text-align: center;
+	padding: 24px 10px;
+	background: #fbf5f6;
+	border: 1px dashed var(--border);
+	color: var(--text);
+}
+
+#monitorEmpty p {
+	margin: 4px 0 0;
+	color: var(--muted);
+}
+
+#monitorError {
+	background: #fbeaec;
+	color: #8c3247;
+}
+
+#monitorError:empty,
+#monitorNotice:empty {
+	display: none;
+}
+
+#removeMonitorDialog {
+	color: var(--text);
+	padding: 0;
+	overflow-y: auto;
+}
+
+#removeMonitorDialog::backdrop {
+	background: rgba(42, 28, 31, 0.45);
+}
+
+#removeMonitorDialog button[value="remove"] {
+	background: #96374c;
+	color: white;
+}
+
+@media (max-width: 760px) {
+	.monitorRow {
+		grid-template-columns: 1fr auto;
+	}
+
+	.monitorState {
+		justify-self: end;
+	}
+}
+
+@media (max-width: 620px) {
+	.shell {
+		padding: 0;
+	}
+
+	.app {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto 1fr;
+		border-radius: 0;
+		border: 0;
+	}
+
+	.sidebar {
+		flex-direction: row;
+		border-right: 0;
+		border-bottom: 1px solid var(--border);
+		padding: 10px 14px;
+	}
+
+	.nav {
+		flex-direction: row;
+		margin: 0;
+		justify-content: space-between;
+	}
+
+	.brand {
+		flex-shrink: 0;
+	}
+
+	.sidebar-spacer {
+		display: none;
+	}
+
+	.main, .card {
+		padding: 14px;
+	}
+
+	.topbar {
+		padding: 0 0 12px;
+		flex-wrap: wrap;
+	}
+
+	.monitorSummary a {
+		margin-left: 0;
+	}
+
+	.monitors .actions {
+		gap: 6px;
+	}
+
+	.monitors .actions > * {
+		padding: 10px 12px;
+	}
+
+	.pageGrid.settings, .grid2 {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

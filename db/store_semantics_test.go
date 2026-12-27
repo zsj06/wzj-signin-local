@@ -9,7 +9,9 @@ import (
 
 func TestStoreSemantics(t *testing.T) {
 	t.Setenv("STORE_PATH", filepath.Join(t.TempDir(), "store.json"))
-	InitStore()
+	if err := InitStore(); err != nil {
+		t.Fatal(err)
+	}
 
 	if _, err := Get("missing"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing key: got %v", err)

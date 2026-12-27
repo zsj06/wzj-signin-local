@@ -1,28 +1,20 @@
 package main
 
 import (
+	"errors"
 	"log"
-	"strings"
 	"sync"
 	"time"
-	"wzj_signin/config"
-	"wzj_signin/db"
-	"wzj_signin/model"
-	"wzj_signin/server"
-	"wzj_signin/service"
 
 	"github.com/spf13/viper"
+
+	"wzj_signin/db"
+	"wzj_signin/model"
+	"wzj_signin/service"
 )
 
 func main() {
-	if err := config.Load(); err != nil {
-		panic(err)
-	}
-	db.InitStore()
-	go startTimer()
-	if err := server.Start(); err != nil {
-		log.Fatal(err)
-	}
+	launch()
 }
 
 func startTimer() {
@@ -38,62 +30,49 @@ func startTimer() {
 	defer ticker.Stop()
 
 	for range ticker.C {
-		pollAllUsers(pollConcurrency)
+		pollMonitors(db.Monitors(), pollConcurrency, service.GetAllSigns)
 	}
 }
 
-// pollAllUsers starts one independent fetch operation per monitored OpenID.
-// The fetches must not run serially: one slow or expired OpenID should not
-// delay the remaining users past a short-lived sign-in window.
-func pollAllUsers(pollConcurrency int) {
-	openIDs := make([]string, 0)
-	for _, key := range db.GetAllMatchedKeys("wzj:user:*") {
-		if openID := openIDFromUserKey(key); openID != "" {
-			openIDs = append(openIDs, openID)
-		}
+// Recheck the snapshot after waiting for a slot, and again after the network
+// request. An account can be paused, removed or replaced during either wait.
+func pollMonitors(monitors []db.Monitor, concurrency int, fetch func(string) ([]model.SignData, error)) {
+	if concurrency <= 0 || concurrency > len(monitors) {
+		concurrency = len(monitors)
 	}
-
-	pollOpenIDs(openIDs, pollConcurrency, service.GetAllSigns)
-}
-
-func openIDFromUserKey(key string) string {
-	return strings.TrimSpace(strings.TrimPrefix(key, "wzj:user:"))
-}
-
-// pollOpenIDs fetches each user's active signs concurrently. Signin already
-// has its own local in-flight lock, so submitting each returned sign in a
-// goroutine does not create duplicate requests when polling rounds overlap.
-func pollOpenIDs(openIDs []string, concurrency int, fetch func(string) ([]model.SignData, error)) {
-	if concurrency <= 0 || concurrency > len(openIDs) {
-		concurrency = len(openIDs)
-	}
-	if concurrency == 0 {
-		return
-	}
-
 	sem := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup
-	for _, openID := range openIDs {
-		openID := openID
-		if openID == "" {
+	for _, monitor := range monitors {
+		if monitor.Paused {
 			continue
 		}
-
+		sem <- struct{}{}
 		wg.Add(1)
-		go func() {
+		go func(m db.Monitor) {
 			defer wg.Done()
-			sem <- struct{}{}
 			defer func() { <-sem }()
+			if !m.Active() {
+				return
+			}
 
-			signList, err := fetch(openID)
+			signList, err := fetch(m.OpenID)
+			if errors.Is(err, service.ErrInvalidOpenID) {
+				if err := m.Invalidate(); err != nil {
+					log.Printf("expire registration: %v", err)
+				}
+				return
+			}
 			if err != nil {
 				log.Printf("poll signs failed: %v", err)
 				return
 			}
-			for _, sign := range signList {
-				go service.Signin(sign, openID)
+			if !m.Active() {
+				return
 			}
-		}()
+			for _, sign := range signList {
+				go service.Signin(sign, m)
+			}
+		}(monitor)
 	}
 	wg.Wait()
 }
