@@ -246,26 +246,20 @@
 		return `${y}-${m}-${day}`;
 	}
 
+	const openIdPattern = /^[A-Za-z0-9_-]{32}$/;
+
 	function parseOpenIdFromText(text) {
 		const raw = String(text || "").trim();
-		if (!raw) return "";
+		if (!raw || openIdPattern.test(raw)) return raw;
 
-		if (/^[0-9a-fA-F]{32}$/.test(raw)) return raw;
-
-		try {
-			const u = new URL(raw);
-			const openId = u.searchParams.get("openid");
-			if (openId && /^[0-9a-fA-F]{32}$/.test(openId)) return openId;
-		} catch {
-			// ignore
+		// The query can also follow a hash route. Never substitute an unrelated
+		// parameter or truncate an invalid value to the expected length.
+		for (const part of raw.split("#", 2)) {
+			const query = part.slice(part.indexOf("?") + 1);
+			for (const [key, value] of new URLSearchParams(query)) {
+				if (key.toLowerCase() === "openid") return openIdPattern.test(value) ? value : raw;
+			}
 		}
-
-		const m = raw.match(/[?&]openid=([0-9a-fA-F]{32})/i);
-		if (m && m[1]) return m[1];
-
-		const any = raw.match(/([0-9a-fA-F]{32})/);
-		if (any && any[1]) return any[1];
-
 		return raw;
 	}
 
@@ -751,9 +745,9 @@
 			const gpsLabel = labelItem && labelItem.label ? String(labelItem.label) : "";
 			const location = labelItem && labelItem.location ? String(labelItem.location) : "";
 
-			if (openId.length !== 32) {
-				setStatus("bad", "OpenID 必须为 32 位");
-				openModal("OpenID 必须为 32 位，请检查后再提交。");
+			if (!openIdPattern.test(openId)) {
+				setStatus("bad", "请检查 OpenID");
+				openModal("请粘贴 32 位 OpenID，或从微助教地址栏复制包含 openid= 的完整链接。");
 				return;
 			}
 
