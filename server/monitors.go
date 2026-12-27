@@ -50,3 +50,28 @@ func UpdateMonitorHandler(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
+
+func ListMonitorAlertsHandler(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"alerts": db.MonitorAlerts()})
+}
+
+func DismissMonitorAlertHandler(c *gin.Context) {
+	if c.ContentType() != "application/json" {
+		c.JSON(http.StatusUnsupportedMediaType, gin.H{"error": "请使用 JSON 请求。"})
+		return
+	}
+	var in struct {
+		ID string `json:"id"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil || strings.TrimSpace(in.ID) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "缺少提醒编号。"})
+		return
+	}
+	if err := db.DismissMonitorAlert(in.ID); err != nil {
+		log.Print("Dismiss monitor alert: ", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "无法关闭提醒，请检查数据目录的写入权限。"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}

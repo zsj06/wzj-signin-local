@@ -75,6 +75,7 @@ func RegisterMonitor(id, email, location string) error {
 	mu.Lock()
 	defer mu.Unlock()
 	changes := map[string]*entry{
+		alertKey(id):    nil,
 		userPrefix + id: {Kind: kindString, Value: email, ExpireAt: expireAt(4 * time.Hour)},
 	}
 	if location != "" {
@@ -146,16 +147,6 @@ func (m Monitor) Wait(delay time.Duration) bool {
 	case <-done:
 		return false
 	}
-}
-
-// Invalidate is only used when a poll reports an expired login.
-func (m Monitor) Invalidate() error {
-	mu.Lock()
-	defer mu.Unlock()
-	if !m.activeLocked() {
-		return nil
-	}
-	return commitLocked(map[string]*entry{userPrefix + m.OpenID: nil})
 }
 
 func (m Monitor) SetPendingQR(value string) error {

@@ -42,6 +42,47 @@ func effectiveServerAddress() string {
 	return serverAddress
 }
 
+// Only explicit authentication failures end a registration. Avoid matching
+// text in course names or gateway responses, and decode escaped JSON first.
+func loginExpired(status int, body []byte) bool {
+	switch status {
+	case http.StatusUnauthorized:
+		return true
+	case http.StatusOK, http.StatusBadRequest, http.StatusForbidden, http.StatusUnprocessableEntity:
+	default:
+		return false
+	}
+	msg := strings.TrimSpace(string(body))
+	if msg == "" {
+		return false
+	}
+	switch msg[0] {
+	case '[', '<':
+		return false
+	case '{':
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(body, &fields) != nil {
+			return false
+		}
+		for _, key := range []string{"message", "msg", "error", "errMsg", "errmsg", "detail"} {
+			if raw := fields[key]; len(raw) > 0 && loginExpired(status, raw) {
+				return true
+			}
+		}
+		return false
+	case '"':
+		if json.Unmarshal(body, &msg) != nil {
+			return false
+		}
+	}
+	for _, reason := range []string{"登录信息失效", "登录信息已失效", "登录信息过期", "登录信息已过期", "登录已过期", "登录已失效", "登录状态已过期", "登录状态已失效"} {
+		if strings.Contains(msg, reason) {
+			return true
+		}
+	}
+	return false
+}
+
 // 获取每一个OpenId的全部签到
 func GetAllSigns(openId string) ([]model.SignData, error) {
 	req, err := http.NewRequest("GET", getAllSignsUrl, nil)
@@ -64,7 +105,7 @@ func GetAllSigns(openId string) ([]model.SignData, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read active signs response: %w", err)
 	}
-	if strings.Contains(string(body), "登录信息失效") {
+	if loginExpired(response.StatusCode, body) {
 		return nil, ErrInvalidOpenID
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {

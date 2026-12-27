@@ -8,7 +8,9 @@ import (
 
 	"github.com/spf13/viper"
 
+	"wzj_signin/config"
 	"wzj_signin/db"
+	"wzj_signin/mail"
 	"wzj_signin/model"
 	"wzj_signin/service"
 )
@@ -57,8 +59,16 @@ func pollMonitors(monitors []db.Monitor, concurrency int, fetch func(string) ([]
 
 			signList, err := fetch(m.OpenID)
 			if errors.Is(err, service.ErrInvalidOpenID) {
-				if err := m.Invalidate(); err != nil {
-					log.Printf("expire registration: %v", err)
+				account, recipient, err := m.Invalidate()
+				if err != nil {
+					log.Printf("保存登录失效提醒失败: %v", err)
+				} else if account != "" {
+					log.Printf("账号 %s 登录已失效，已停止监控，请重新登记。", account)
+					cfg := config.Current().Mail
+					if cfg.Enabled && cfg.NotifyInvalid && recipient != "" {
+						go mail.SendEmail("微助教登录已失效，请重新登记",
+							"账号 "+account+" 的监控已停止，无法接收新的二维码提醒。请重新登录微助教，在助手的提交页登记新的 OpenID。", recipient)
+					}
 				}
 				return
 			}

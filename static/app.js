@@ -703,6 +703,7 @@
 			}
 
 			const payload = { openId, value: email, location };
+			const alertId = $id("renewalHint")?.dataset.alertId;
 
 			submitBtn.disabled = true;
 			submitBtn.textContent = "提交中...";
@@ -724,6 +725,7 @@
 
 				if (resp.ok && data && data.ok === true) {
 					setStatus("ok", "已加入监控池");
+					document.dispatchEvent(new CustomEvent("monitorregistered", { detail: alertId }));
 					rememberEmail(email);
 					rememberLastOpenId(openId);
 					addEvent({ type: "submit", openId, gpsLabel, location: normalizeLocation(location) });
@@ -822,6 +824,10 @@
 		const saveServerConfigBtn = $id("saveServerConfigBtn");
 		const normalDelay = $id("normalDelay");
 		const mailEnabled = $id("mailEnabled");
+		const mailNotifyInvalid = $id("mailNotifyInvalid");
+		mailEnabled.addEventListener("change", () => {
+			mailNotifyInvalid.disabled = mailEnabled.value !== "on";
+		});
 		const mailHost = $id("mailHost");
 		const mailPort = $id("mailPort");
 		const mailUsername = $id("mailUsername");
@@ -841,6 +847,8 @@
 				normalDelay.value = typeof data.normal_delay === "number" ? String(data.normal_delay) : "";
 				if (mailEnabled) {
 					mailEnabled.value = data.mail && data.mail.enabled ? "on" : "off";
+					mailNotifyInvalid.checked = !!(data.mail && data.mail.notify_invalid);
+					mailNotifyInvalid.disabled = mailEnabled.value !== "on";
 				}
 				if (mailHost) mailHost.value = String((data.mail && data.mail.host) || "");
 				if (mailPort) mailPort.value = String((data.mail && data.mail.port) || "");
@@ -885,6 +893,7 @@
 						normal_delay: delayVal,
 						mail: {
 							enabled: mailEnabled ? mailEnabled.value === "on" : false,
+							notify_invalid: mailNotifyInvalid.checked,
 							host: mailHost ? String(mailHost.value || "").trim() : "",
 							port: portVal,
 							username: mailUsername ? String(mailUsername.value || "").trim() : "",
@@ -967,6 +976,12 @@
 			if (ok) renderAll();
 		});
 	}
+	document.addEventListener("monitoralertschanged", async () => {
+		if (monitorCount || loadPollState().enabled) {
+			await refreshMonitoredOpenIds();
+			setPollHint();
+		}
+	});
 	document.addEventListener("monitorschanged", () => {
 		if (loadPollState().enabled) startPendingQrPollAll();
 	});

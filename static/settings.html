@@ -4,7 +4,8 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>设置 · 微助教签到助手 · 本地版</title>
-		<link rel="stylesheet" href="/static/app.css?v=local-3" />
+		<link rel="stylesheet" href="/static/app.css?v=local-4" />
+		<link rel="stylesheet" href="/static/alerts.css?v=local-4" />
 	</head>
 
 	<body data-page="settings">
@@ -34,6 +35,7 @@
 							<a class="pill" href="/submit">去提交</a>
 						</div>
 					</div>
+					<section id="monitorAlerts" aria-label="账号监控提醒" hidden></section>
 
 					<section class="pageGrid settings">
 						<div class="stack">
@@ -97,8 +99,16 @@
 										<label for="mailEnabled">邮件提醒</label>
 										<select id="mailEnabled">
 											<option value="on">启用</option>
-											<option value="off">关闭</option>
+											<option value="off" selected>关闭</option>
 										</select>
+									</div>
+
+									<div>
+										<label class="mailInvalidOption">
+											<input type="checkbox" id="mailNotifyInvalid" disabled />
+											OpenID 失效时发邮件
+										</label>
+										<div class="help">开启邮件提醒后，仅在确认登录失效时发送一次。登记到期或网络中断时不发信。</div>
 									</div>
 
 									<div class="grid2">
@@ -150,6 +160,7 @@
 			</div>
 		</div>
 
-		<script src="/static/app.js?v=local-3"></script>
+		<script src="/static/app.js?v=local-4"></script>
+		<script src="/static/alerts.js?v=local-4"></script>
 	</body>
 </html>

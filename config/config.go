@@ -25,12 +25,13 @@ type AppConfig struct {
 }
 
 type MailConfig struct {
-	Enabled  bool   `json:"enabled"`
-	Host     string `json:"host"`
-	Port     int    `json:"port"`
-	Username string `json:"username"`
-	Password string `json:"password"`
-	From     string `json:"from"`
+	NotifyInvalid bool   `json:"notify_invalid"`
+	Enabled       bool   `json:"enabled"`
+	Host          string `json:"host"`
+	Port          int    `json:"port"`
+	Username      string `json:"username"`
+	Password      string `json:"password"`
+	From          string `json:"from"`
 }
 
 type AppConfigForUI struct {
@@ -140,12 +141,13 @@ func Load() error {
 		current = AppConfig{
 			NormalDelay: viper.GetInt("app.normal_delay"),
 			Mail: MailConfig{
-				Enabled:  viper.GetBool("mail.enabled"),
-				Host:     viper.GetString("mail.host"),
-				Port:     viper.GetInt("mail.port"),
-				Username: viper.GetString("mail.username"),
-				Password: viper.GetString("mail.password"),
-				From:     viper.GetString("mail.from"),
+				Enabled:       viper.GetBool("mail.enabled"),
+				NotifyInvalid: ovr.Mail.NotifyInvalid,
+				Host:          viper.GetString("mail.host"),
+				Port:          viper.GetInt("mail.port"),
+				Username:      viper.GetString("mail.username"),
+				Password:      viper.GetString("mail.password"),
+				From:          viper.GetString("mail.from"),
 			},
 		}
 	})

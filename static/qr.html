@@ -92,9 +92,17 @@
                 min-height: 280px;
             }
 
+            @media (max-width: 440px) {
+                .wrap { padding: 8px; }
+                .body { padding: 10px 12px 16px; min-width: 0; }
+                .qrbox { min-height: 0; }
+                .row { flex-wrap: wrap; }
+            }
+
             .qrimg {
-                width: 240px;
-                height: 240px;
+                width: min(240px, 100%);
+                height: auto;
+                aspect-ratio: 1;
                 border-radius: 18px;
                 border: 1px solid var(--border);
                 background: rgba(215, 196, 166, 0.18);
@@ -233,6 +241,7 @@
                 word-break: break-all;
             }
         </style>
+        <link rel="stylesheet" href="/static/alerts.css?v=local-4" />
     </head>
     <body>
         <div class="wrap">
@@ -258,6 +267,7 @@
                     </div>
 
                     <div class="progress"><div class="bar" id="progressBar"></div></div>
+                    <section id="monitorAlerts" aria-label="账号监控提醒" hidden></section>
 
                     <div class="row">
                         <button class="pill primary" id="refreshBtn" type="button">手动刷新</button>
@@ -288,7 +298,9 @@
             signIdText.textContent = sign || "--";
 
             let lastQrUrl = "";
-            let triedFallback = false;
+            let imageFailed = false;
+            const waitingSince = Date.now();
+            const waitMessage = "等待二维码已超过 15 秒，请检查主页的监控状态和网络。页面会继续刷新。";
             let cycleStartAt = 0;
             let lastCycleIndex = 0;
             const TTL_MS = 10 * 1000;
@@ -310,23 +322,17 @@
 
             function renderQr(qrUrl) {
                 qrcodeText.textContent = qrUrl;
-                triedFallback = false;
-                // 由本地后端把链接编码成二维码图片，避免依赖外网二维码服务
-                qrcodeImage.dataset.mode = "local";
+                imageFailed = false;
                 qrcodeImage.src = "/qrimg/" + encodeURIComponent(sign) + "?v=" + Date.now();
                 qrcodeImage.style.display = "block";
                 spinner.style.display = "none";
             }
 
-            // 本地图片加载失败时，退回公共二维码服务（仅在能访问外网时生效）
             qrcodeImage.addEventListener("error", () => {
-                if (triedFallback) return;
-                if (qrcodeImage.dataset.mode !== "local") return;
-                if (!lastQrUrl) return;
-
-                triedFallback = true;
-                qrcodeImage.dataset.mode = "encoded";
-                qrcodeImage.src = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(lastQrUrl)}`;
+                imageFailed = true;
+                qrcodeImage.style.display = "none";
+                spinner.style.display = "none";
+                statusText.textContent = "本地二维码图片加载失败，请点击“手动刷新”重试。";
             });
 
             function renderWaiting() {
@@ -336,7 +342,10 @@
             }
 
             function tickCountdown() {
-                if (!cycleStartAt) {
+                if (sign && !lastQrUrl && Date.now() - waitingSince >= 15000 && statusText.textContent !== waitMessage) {
+                    statusText.textContent = waitMessage;
+                }
+                if (!cycleStartAt || imageFailed) {
                     countdownEl.textContent = "--";
                     progressBar.style.width = "0%";
                     return;
@@ -373,21 +382,24 @@
                     const data = await safeReadJson(resp);
                     const qrUrl = data && data.qrUrl ? String(data.qrUrl) : "";
 
-                    if (!qrUrl) {
-                        if (forceHint || !lastQrUrl) {
-                            statusText.textContent = "正在等待二维码生成（自动刷新中）…";
-                            renderWaiting();
-                        }
-                        return;
-                    }
-
-                    if (qrUrl !== lastQrUrl) {
+                    if (qrUrl && qrUrl !== lastQrUrl) {
                         lastQrUrl = qrUrl;
                         renderQr(qrUrl);
                         // 只有二维码变化时才重置周期
                         cycleStartAt = Date.now();
                         lastCycleIndex = 0;
                         statusText.textContent = "二维码已更新（自动刷新中）";
+                    } else if (imageFailed) {
+                        if (forceHint && lastQrUrl) {
+                            statusText.textContent = "正在重新加载本地二维码图片…";
+                            renderQr(lastQrUrl);
+                        }
+                    } else if (!qrUrl) {
+                        if (!lastQrUrl) {
+                            statusText.textContent = Date.now() - waitingSince >= 15000
+                                ? waitMessage : "正在等待二维码生成（自动刷新中）…";
+                            renderWaiting();
+                        }
                     } else {
                         // 二维码未变化：不重置周期，避免进度条跳回起点
                         if (!cycleStartAt) {
@@ -397,7 +409,10 @@
                         statusText.textContent = "二维码有效期内（自动刷新中）";
                     }
                 } catch (e) {
-                    statusText.textContent = "获取二维码失败，请检查网络或后端日志";
+                    if (!imageFailed) {
+                        statusText.textContent = !lastQrUrl && Date.now() - waitingSince >= 15000
+                            ? waitMessage : "获取二维码失败，请检查网络或后端日志";
+                    }
                 }
             }
 
@@ -438,5 +453,6 @@
             // 倒计时条
             setInterval(tickCountdown, 100);
         </script>
+        <script src="/static/alerts.js?v=local-4"></script>
     </body>
 </html>

@@ -46,7 +46,7 @@ body {
 	border: 1px solid var(--border);
 	border-radius: 26px;
 	box-shadow: var(--shadow);
-	overflow: hidden;
+	overflow: clip;
 	display: grid;
 	grid-template-columns: 78px 1fr;
 }
@@ -509,6 +509,7 @@ body {
 /* Modal */
 .modal {
 	position: fixed;
+	z-index: 2;
 	inset: 0;
 	display: none;
 	align-items: center;
@@ -829,4 +830,19 @@ body {
 	.pageGrid.settings, .grid2 {
 		grid-template-columns: minmax(0, 1fr);
 	}
+}
+
+
+.mailInvalidOption {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 14px;
+	cursor: pointer;
+}
+
+.mailInvalidOption input {
+	width: 17px;
+	height: 17px;
+	accent-color: #90364f;
 }

@@ -73,8 +73,11 @@ func InitStore() error {
 	now := time.Now().UnixNano()
 	changed := false
 	for k, e := range data.Keys {
-		if e == nil || strings.HasPrefix(k, "wzj:inflight:") || expired(e, now) {
+		if e == nil || strings.HasPrefix(k, "wzj:inflight:") {
 			delete(data.Keys, k)
+			changed = true
+		} else if expired(e, now) {
+			discardExpiredLocked(k, e, now)
 			changed = true
 		}
 	}
@@ -110,7 +113,7 @@ func getLocked(key string, now int64) (*entry, bool) {
 		return nil, false
 	}
 	if expired(e, now) {
-		delete(data.Keys, key)
+		discardExpiredLocked(key, e, now)
 		return nil, false
 	}
 	return e, true
@@ -223,7 +226,7 @@ func GetAllMatchedKeys(pattern string) []string {
 	keys := make([]string, 0)
 	for k, e := range data.Keys {
 		if expired(e, now) {
-			delete(data.Keys, k)
+			discardExpiredLocked(k, e, now)
 			continue
 		}
 		if ok, err := path.Match(pattern, k); err == nil && ok {

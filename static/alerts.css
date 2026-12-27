@@ -1,0 +1,79 @@
+#monitorAlerts:not([hidden]) {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 12px;
+	padding: 12px 14px;
+	color: #70273a;
+	background: #fff3e8;
+	border: 1px solid #e4b59f;
+	border-left: 4px solid #ad495c;
+	border-radius: 14px;
+	font-size: 13px;
+	line-height: 1.5;
+}
+
+.main #monitorAlerts {
+	position: sticky;
+	top: 6px;
+	z-index: 1;
+	margin-bottom: 14px;
+}
+
+.alertDetails {
+	overflow-wrap: anywhere;
+}
+
+.alertDetails strong {
+	font-size: 14px;
+}
+
+.alertLinks {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+}
+
+.alertLinks button,
+.alertLinks a[href] {
+	padding: 8px 11px;
+	border: 0;
+	border-radius: 18px;
+	color: #70273a;
+	background: transparent;
+	cursor: pointer;
+	font: inherit;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+#monitorAlerts .alertLinks a {
+	color: white;
+	background: #90364f;
+}
+
+.alertLinks button:hover {
+	background: #f3ddda;
+}
+
+.alertFailure:empty {
+	display: none;
+}
+
+@media (max-height: 480px) {
+	.main #monitorAlerts {
+		position: static;
+	}
+}
+
+@media (max-width: 480px) {
+	#monitorAlerts:not([hidden]) {
+		padding: 9px 10px;
+	}
+	.alertLinks button,
+	.alertLinks a[href] {
+		padding: 8px;
+	}
+}

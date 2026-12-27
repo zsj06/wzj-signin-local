@@ -29,6 +29,9 @@ func TestRuntimeSettings(t *testing.T) {
 	if err := Load(); err != nil {
 		t.Fatal(err)
 	}
+	if Current().Mail.NotifyInvalid {
+		t.Fatal("login email must be opt-in")
+	}
 	if Current().NormalDelay != 20 {
 		t.Fatal("unexpected default delay")
 	}
@@ -40,7 +43,7 @@ func TestRuntimeSettings(t *testing.T) {
 			_ = Current()
 		}
 	}()
-	form := AppConfig{NormalDelay: 0, Mail: MailConfig{Password: "test-only"}}
+	form := AppConfig{NormalDelay: 0, Mail: MailConfig{Password: "test-only", NotifyInvalid: true}}
 	reply, err := UpdateFromUI(form)
 	<-done
 	if err != nil || reply.NormalDelay != 0 || !reply.PasswordSet || reply.Mail.Password != "" {
@@ -59,7 +62,7 @@ func TestRuntimeSettings(t *testing.T) {
 	if err := Load(); err != nil {
 		t.Fatal(err)
 	}
-	if got := Current(); got.NormalDelay != 0 || got.Mail.Password != "test-only" {
+	if got := Current(); !got.Mail.NotifyInvalid || got.NormalDelay != 0 || got.Mail.Password != "test-only" {
 		t.Fatal("zero delay and retained password must survive a restart")
 	}
 }

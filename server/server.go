@@ -44,6 +44,8 @@ func NewRouter(assets fs.FS) (*gin.Engine, error) {
 
 	r.POST("/register", RegisterOpenIDHandler)
 	r.GET("/openids", OpenIdsHandler)
+	r.GET("/api/monitor-alerts", ListMonitorAlertsHandler)
+	r.POST("/api/monitor-alerts", DismissMonitorAlertHandler)
 	r.GET("/api/monitors", ListMonitorsHandler)
 	r.POST("/api/monitors", UpdateMonitorHandler)
 	r.GET("/qr/:signId", QRCodeHandler)

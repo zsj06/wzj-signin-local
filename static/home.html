@@ -4,7 +4,8 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>主页 · 微助教签到助手 · 本地版</title>
-		<link rel="stylesheet" href="/static/app.css?v=local-3" />
+		<link rel="stylesheet" href="/static/app.css?v=local-4" />
+		<link rel="stylesheet" href="/static/alerts.css?v=local-4" />
 	</head>
 	<body data-page="home">
 		<div class="shell">
@@ -33,6 +34,7 @@
 							<button class="pill primary" id="quickNoticeBtn" type="button">使用说明</button>
 						</div>
 					</div>
+					<section id="monitorAlerts" aria-label="账号监控提醒" hidden></section>
 
 					<section class="card monitors" aria-labelledby="monitorTitle">
 						<div class="monitorHeader">
@@ -148,7 +150,8 @@
 			</div>
 		</div>
 
-		<script src="/static/app.js?v=local-3"></script>
-		<script src="/static/monitors.js?v=local-3"></script>
+		<script src="/static/app.js?v=local-4"></script>
+		<script src="/static/monitors.js?v=local-4"></script>
+		<script src="/static/alerts.js?v=local-4"></script>
 	</body>
 </html>

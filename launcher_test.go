@@ -31,7 +31,7 @@ func TestEmbeddedWebFiles(t *testing.T) {
 	}
 	for _, path := range []string{
 		"/home", "/submit", "/settings", "/history", "/about",
-		"/static/app.css", "/static/app.js", "/static/monitors.js",
+		"/static/app.css", "/static/app.js", "/static/monitors.js", "/static/alerts.js", "/static/alerts.css",
 		"/static/qr.html", "/static/logo_wzj_signin.png",
 	} {
 		w := httptest.NewRecorder()

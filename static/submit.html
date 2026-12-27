@@ -4,7 +4,8 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>提交 · 微助教签到助手 · 本地版</title>
-		<link rel="stylesheet" href="/static/app.css?v=local-3" />
+		<link rel="stylesheet" href="/static/app.css?v=local-4" />
+		<link rel="stylesheet" href="/static/alerts.css?v=local-4" />
 	</head>
 
 	<body data-page="submit">
@@ -34,6 +35,7 @@
 							<a class="pill" href="/settings">去设置默认值</a>
 						</div>
 					</div>
+					<section id="monitorAlerts" aria-label="账号监控提醒" hidden></section>
 
 					<section class="pageGrid">
 						<div class="card tint">
@@ -41,6 +43,9 @@
 							<p class="sub">支持直接粘贴包含 openid 的 URL</p>
 
 							<form id="submitForm" class="form" style="margin-top: 14px">
+								<div id="renewalHint" class="help" hidden>
+									提交成功后将关闭 <strong></strong> 的提醒。<a href="/submit">改为普通登记</a>
+								</div>
 								<div class="field">
 									<label for="inputOpenId">OpenID / URL</label>
 									<input id="inputOpenId" name="openId" type="text" placeholder="粘贴 openid 或包含 openid 的链接" autocomplete="off" />
@@ -100,6 +105,7 @@
 			</div>
 		</div>
 
-		<script src="/static/app.js?v=local-3"></script>
+		<script src="/static/app.js?v=local-4"></script>
+		<script src="/static/alerts.js?v=local-4"></script>
 	</body>
 </html>

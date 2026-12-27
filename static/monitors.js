@@ -9,6 +9,7 @@
 	const rows = new Map();
 	let loading = null;
 	let saving = false;
+	let refreshPending = false;
 	let loaded = false;
 	let noticeTimer;
 
@@ -91,6 +92,7 @@
 
 	async function reload() {
 		if (saving || loading || dialog.open) return;
+		refreshPending = false;
 		const request = new AbortController();
 		loading = request;
 		refresh.disabled = true;
@@ -116,6 +118,7 @@
 				loading = null;
 				refresh.disabled = false;
 				if (!noticeTimer) notice.textContent = "";
+				if (refreshPending) reload();
 			}
 		}
 	}
@@ -169,6 +172,13 @@
 		}
 	}
 
+	document.addEventListener("monitoralertschanged", () => {
+		refreshPending = true;
+		reload();
+	});
+	dialog.addEventListener("close", () => {
+		if (refreshPending) reload();
+	});
 	refresh.addEventListener("click", reload);
 	document.addEventListener("visibilitychange", () => {
 		if (!document.hidden) reload();

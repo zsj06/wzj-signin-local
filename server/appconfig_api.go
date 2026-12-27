@@ -11,12 +11,13 @@ import (
 type appConfigUpdatePayload struct {
 	NormalDelay int `json:"normal_delay"`
 	Mail        struct {
-		Enabled  bool   `json:"enabled"`
-		Host     string `json:"host"`
-		Port     int    `json:"port"`
-		Username string `json:"username"`
-		Password string `json:"password"`
-		From     string `json:"from"`
+		Enabled       bool   `json:"enabled"`
+		NotifyInvalid bool   `json:"notify_invalid"`
+		Host          string `json:"host"`
+		Port          int    `json:"port"`
+		Username      string `json:"username"`
+		Password      string `json:"password"`
+		From          string `json:"from"`
 	} `json:"mail"`
 }
 
@@ -39,12 +40,13 @@ func UpdateAppConfigHandler(c *gin.Context) {
 	updated := config.AppConfig{
 		NormalDelay: payload.NormalDelay,
 		Mail: config.MailConfig{
-			Enabled:  payload.Mail.Enabled,
-			Host:     payload.Mail.Host,
-			Port:     payload.Mail.Port,
-			Username: payload.Mail.Username,
-			Password: payload.Mail.Password,
-			From:     payload.Mail.From,
+			Enabled:       payload.Mail.Enabled,
+			NotifyInvalid: payload.Mail.NotifyInvalid,
+			Host:          payload.Mail.Host,
+			Port:          payload.Mail.Port,
+			Username:      payload.Mail.Username,
+			Password:      payload.Mail.Password,
+			From:          payload.Mail.From,
 		},
 	}
 
