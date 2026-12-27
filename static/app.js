@@ -245,10 +245,9 @@
 	// ===== polling multi-openId =====
 	let pendingQrTimer = null;
 	let pollNow = null;
-	document.addEventListener("visibilitychange", () => {
-		if (!document.hidden && pollNow) pollNow();
-	});
 	let pollGeneration = 0;
+	let polling = false;
+	let temporaryPollState = null;
 	let monitoredOpenIds = [];
 	let monitoredIndex = 0;
 
@@ -315,31 +314,34 @@
 	const monitorCount = $id("monitorList") ? null : $id("monitorCount");
 	const pollHint = $id("pollHint");
 
-	async function refreshMonitoredOpenIds() {
+	async function refreshMonitoredOpenIds(generation = pollGeneration) {
 		try {
 			const resp = await fetch("/openids", { cache: "no-store", signal: AbortSignal.timeout(8000) });
 			if (!resp.ok) throw new Error("OpenID request failed");
 			const data = await safeReadJson(resp);
 			if (!Array.isArray(data && data.openIds)) throw new Error("Invalid OpenID list");
+			if (generation !== pollGeneration) return null;
 			const list = data.openIds.map((x) => String(x || "").trim()).filter(Boolean);
 			monitoredOpenIds = list;
 			if (monitorCount) monitorCount.textContent = String(list.length);
 			return list;
 		} catch {
-			if (monitorCount) monitorCount.textContent = "—";
+			if (generation === pollGeneration && monitorCount) monitorCount.textContent = "—";
 			return null;
 		}
 	}
 
 	function savePollState(enabled) {
 		try {
-			localStorage.setItem(POLL_KEY, JSON.stringify({ enabled: !!enabled }));
+			localStorage.setItem(POLL_KEY, JSON.stringify({ enabled, changedAt: Date.now() }));
+			temporaryPollState = null;
 		} catch {
-			// ignore
+			temporaryPollState = { enabled };
 		}
 	}
 
 	function loadPollState() {
+		if (temporaryPollState) return temporaryPollState;
 		try {
 			const raw = localStorage.getItem(POLL_KEY);
 			if (!raw) return { enabled: false };
@@ -355,37 +357,54 @@
 		const status = $id("reminderStatus");
 		if (status) status.textContent = st.enabled ? "已开启" : "未开启";
 		if (!pollHint) return;
+		const note = temporaryPollState ? " 浏览器未能保存设置，本次更改仅对当前页面有效。" : "";
 		if (!st.enabled) {
-			pollHint.textContent = "浏览器提醒已暂停。";
+			pollHint.textContent = "浏览器提醒已暂停。" + note;
 			return;
 		}
 		const n = Array.isArray(monitoredOpenIds) ? monitoredOpenIds.length : 0;
-		pollHint.textContent = n ? `正在接收提醒：${n} 个 OpenID` : "提醒已开启，等待后台监控开始。";
+		pollHint.textContent = (n ? `正在接收提醒：${n} 个 OpenID` : "提醒已开启，等待后台监控开始。") + note;
 	}
 
+	// The local timer follows the shared preference. Restarting a tab must
+	// never publish a temporary pause to the other tabs.
 	function stopPendingQrPoll() {
 		pollGeneration++;
+		polling = false;
 		pollNow = null;
 		if (pendingQrTimer) {
 			clearInterval(pendingQrTimer);
 			pendingQrTimer = null;
 		}
-		savePollState(false);
 		setPollHint();
+	}
+
+	function syncPollState(refresh = false) {
+		const enabled = loadPollState().enabled;
+		if (!enabled) {
+			if (polling) {
+				stopPendingQrPoll();
+				window.wzjReminders?.stopQR();
+			} else setPollHint();
+		} else if (!polling || refresh) {
+			startPendingQrPollAll();
+		} else if (pollNow) {
+			pollNow();
+		}
 	}
 
 	async function startPendingQrPollAll() {
 		stopPendingQrPoll();
-		savePollState(true);
+		polling = true;
 		const generation = pollGeneration;
-		const list = await refreshMonitoredOpenIds();
-		if (generation !== pollGeneration) return [];
+		const list = await refreshMonitoredOpenIds(generation);
+		if (generation !== pollGeneration || !loadPollState().enabled) return;
 		setPollHint();
 
 		let nextRefresh = Date.now() + 18000;
 		let busy = false;
 		pollNow = async () => {
-			if (busy || !loadPollState().enabled) return;
+			if (busy || generation !== pollGeneration || !loadPollState().enabled) return;
 			busy = true;
 			try {
 				await pollOnce();
@@ -766,6 +785,7 @@
 						activeCount: data.activeCount, qrCount: data.activeQRs?.length,
 					});
 
+					savePollState(true);
 					startPendingQrPollAll();
 					if (Array.isArray(data.activeQRs) && showActiveQRs(openId, data.activeQRs, true)) return;
 				} else {
@@ -793,7 +813,9 @@
 
 		if (startBtn) {
 			startBtn.addEventListener("click", async () => {
+				savePollState(true);
 				const list = await startPendingQrPollAll();
+				if (list === undefined) return;
 				if (!list) return openModal("暂时无法读取监控池，页面会自动重试。");
 				if (!list.length) return openModal("提醒已开启。请在主页继续监控或提交新账号。");
 				openModal("浏览器提醒已开启，请保持页面打开。");
@@ -802,6 +824,7 @@
 
 		if (stopBtn) {
 			stopBtn.addEventListener("click", () => {
+				savePollState(false);
 				stopPendingQrPoll();
 				window.wzjReminders?.stopQR();
 				openModal("扫码提醒已暂停，账号失效和到期提醒仍会显示。");
@@ -1023,10 +1046,17 @@
 	document.addEventListener("monitorschanged", () => {
 		if (loadPollState().enabled) startPendingQrPollAll();
 	});
-	const initPoll = loadPollState();
-	if (initPoll.enabled) startPendingQrPollAll();
-	else {
-		setPollHint();
-		if (monitorCount) refreshMonitoredOpenIds();
-	}
+	window.addEventListener("storage", (event) => {
+		if (event.key !== POLL_KEY && event.key !== null) return;
+		temporaryPollState = null;
+		syncPollState(true);
+	});
+	document.addEventListener("visibilitychange", () => {
+		if (!document.hidden) syncPollState();
+	});
+	window.addEventListener("pageshow", (event) => {
+		if (event.persisted) syncPollState(true);
+	});
+	syncPollState();
+	if (!polling && monitorCount) refreshMonitoredOpenIds();
 })();

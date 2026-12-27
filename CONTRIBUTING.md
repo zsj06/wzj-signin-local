@@ -41,7 +41,7 @@ go test ./...
 go test -race ./...
 ```
 
-改了前端时，用 Node.js 运行 `node --check static/app.js && node --check static/monitors.js && node --check static/alerts.js && node --check static/notifications.js`。用 `node --test tests/notifications.test.js` 检查浏览器提醒逻辑，测试会模拟通知权限和计时器。改了 Compose 配置时执行 `docker compose config --quiet`。完整检查见 [Checks](.github/workflows/checks.yml)。
+改了前端时，用 Node.js 运行 `node --check static/app.js && node --check static/monitors.js && node --check static/alerts.js && node --check static/notifications.js`。用 `node --test tests/*.test.js` 检查浏览器提醒逻辑，测试会模拟通知权限和计时器。改了 Compose 配置时执行 `docker compose config --quiet`。完整检查见 [Checks](.github/workflows/checks.yml)。
 
 ## 提交前检查
 

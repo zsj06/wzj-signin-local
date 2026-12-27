@@ -23,7 +23,7 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: node --check static/app.js && node --check static/monitors.js && node --check static/alerts.js && node --check static/notifications.js
-      - run: node --test tests/notifications.test.js
+      - run: node --test tests/*.test.js
       - name: Check Compose and test first start
         run: |
           docker compose config --quiet

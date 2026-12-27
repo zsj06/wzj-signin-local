@@ -9,6 +9,7 @@ const activity = { courseId: 1, signId: 2, url: "/static/qr.html?sign=2&course=1
 const invalid = { id: "alert-1", account: "12345…abcd", reason: "invalid" };
 
 function browser(permission = "granted", storage = new Map(), locks) {
+	const permissionStatus = {};
 	const controls = Object.fromEntries([
 		"flashTitleEnabled", "desktopNotifyEnabled", "desktopNotifyStatus",
 		"testDesktopNotify", "browserSettingsStatus",
@@ -33,7 +34,7 @@ function browser(permission = "granted", storage = new Map(), locks) {
 	});
 	const window = Object.assign(new EventTarget(), {
 		document, Notification, isSecureContext: true,
-		navigator: { locks }, URLSearchParams,
+		navigator: { locks, permissions: { query: async () => permissionStatus } }, URLSearchParams,
 		localStorage: {
 			getItem: key => storage.get(key) ?? null,
 			setItem: (key, value) => storage.set(key, String(value)),
@@ -47,6 +48,10 @@ function browser(permission = "granted", storage = new Map(), locks) {
 	return {
 		api: window.wzjReminders, controls, document, sent, timers,
 		get requests() { return requests; },
+		changePermission(state, emit = true) {
+			Notification.permission = state;
+			if (emit) permissionStatus.onchange();
+		},
 		hide(hidden) {
 			document.hidden = hidden;
 			document.dispatchEvent(new Event("visibilitychange"));
@@ -149,4 +154,27 @@ test("paused or dismissed reminders cannot fire after waiting for a lock", async
 	for (const deliver of queued) deliver();
 	assert.equal(b.timers.size, 0);
 	assert.equal(b.sent.length, 0);
+});
+
+test("revoking permission updates the settings without needing a focus event", async () => {
+	const b = browser();
+	await b.toggle("desktopNotifyEnabled", true);
+	assert.equal(b.controls.testDesktopNotify.disabled, false);
+	b.changePermission("denied");
+	assert.equal(b.controls.desktopNotifyEnabled.checked, false);
+	assert.equal(b.controls.testDesktopNotify.disabled, true);
+	assert.match(b.controls.desktopNotifyStatus.textContent, /拦截/);
+	b.changePermission("granted");
+	assert.equal(b.controls.testDesktopNotify.disabled, false);
+	assert.equal(b.sent.length, 0);
+});
+
+test("test notification rechecks permission if the browser missed the change event", async () => {
+	const b = browser();
+	await b.toggle("desktopNotifyEnabled", true);
+	b.changePermission("default", false);
+	b.controls.testDesktopNotify.dispatchEvent(new Event("click"));
+	assert.equal(b.sent.length, 0);
+	assert.equal(b.controls.testDesktopNotify.disabled, true);
+	assert.match(b.controls.desktopNotifyStatus.textContent, /重新勾选/);
 });

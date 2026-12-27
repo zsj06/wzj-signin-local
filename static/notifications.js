@@ -105,6 +105,10 @@
 	}
 
 	testButton?.addEventListener("click", () => {
+		if (!prefs.desktop || availability() || Notification.permission !== "granted") {
+			renderSettings("请重新勾选桌面通知并允许浏览器发送通知。");
+			return;
+		}
 		renderSettings("已请求发送，若未看到请检查系统通知和勿扰模式。");
 		send("test", "微助教签到助手", "这是一条静音测试通知。");
 	});
@@ -176,7 +180,14 @@
 			if (!prefs.flash) stopFlash();
 			renderSettings();
 		}
-		if (event.key === "wzj.poll.v1" && !read(event.key)?.enabled) window.wzjReminders.stopQR();
 	});
+	// Revocation through the address bar need not change window focus.
+	// Browsers without permission change events still refresh on focus.
+	if (desktopBox && navigator.permissions?.query) {
+		navigator.permissions.query({ name: "notifications" }).then((permission) => {
+			permission.onchange = () => renderSettings();
+			renderSettings();
+		}).catch(() => {});
+	}
 	renderSettings();
 })();
