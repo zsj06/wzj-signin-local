@@ -1,16 +1,20 @@
-# Exclude local artifacts
+# Keep runtime data, local configuration and credentials out of the build context.
+data/
+local/
+config.yml*
+config.yaml*
+config/config.yml*
+config/config.yaml*
+**/.env*
+**/*.tmp
+**/*.log
 **/.git
-**/.gitignore
 **/.idea
 **/.vscode
 **/node_modules
 **/dist
 **/build
-
-# Exclude local data and backups
-/data/
-/config.yml.bak_*
-
-# Exclude tests and caches
-**/*.tmp
-**/*.log
+bin/
+wzj_signin*
+wzj_sign
+wzj_sign.exe

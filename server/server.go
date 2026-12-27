@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -9,14 +10,11 @@ import (
 	"github.com/spf13/viper"
 )
 
-// server.go (Start() 函数内)
-
 func Start() error {
 	r := gin.Default()
 	if err := r.SetTrustedProxies([]string{"127.0.0.1", "::1"}); err != nil {
 		return err
 	}
-	// ... (保留 c.Header 的 Use 函数不变)
 
 	// 1) 入口：根路径直接到主页（更简洁）
 	r.GET("/", func(c *gin.Context) {
@@ -36,11 +34,13 @@ func Start() error {
 	r.GET("/settings", func(c *gin.Context) { c.File("./static/settings.html") })
 	r.GET("/settings/", func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, "/settings") })
 
+	r.GET("/about", func(c *gin.Context) { c.File("./static/about.html") })
+
 	// 3) 静态资源（CSS/JS/qr.html 等）
 	// 注意：Gin 不允许同时存在 /home 与 /home/*filepath，因此静态资源放到 /static
 	r.Static("/static", "./static") // 使用相对路径
 
-	// 4. API 路由保持不变
+	// 4. API
 	r.POST("/register", RegisterOpenIDHandler)
 	r.GET("/openids", OpenIdsHandler)
 	r.GET("/qr/:signId", QRCodeHandler)
@@ -55,18 +55,20 @@ func Start() error {
 	r.GET("/serverinfo", ServerInfoHandler)
 	r.GET("/notice", ServerNoticeHandler)
 
-	addr := viper.GetString("server.addr")
-	if addr == "" {
-		if port := strings.TrimSpace(os.Getenv("PORT")); port != "" {
-			if strings.HasPrefix(port, ":") {
-				addr = port
-			} else {
-				addr = ":" + port
-			}
-		}
+	return r.Run(listenAddress(viper.GetString("server.addr")))
+}
+
+func listenAddress(configured string) string {
+	if addr := strings.TrimSpace(configured); addr != "" {
+		return addr
 	}
-	if addr == "" {
-		addr = ":8080"
+	host := strings.TrimSpace(os.Getenv("LISTEN_HOST"))
+	if host == "" {
+		host = "127.0.0.1"
 	}
-	return r.Run(addr)
+	port := strings.TrimPrefix(strings.TrimSpace(os.Getenv("PORT")), ":")
+	if port == "" {
+		port = "8080"
+	}
+	return net.JoinHostPort(host, port)
 }

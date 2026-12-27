@@ -1,14 +1,28 @@
-# Local machine configs / secrets
-/data/*.json
-/data/secrets.json
-/config.yml.bak_*
-/config.yml
+# Private runtime data, including temporary files and backups
+/data/*
+!/data/.gitkeep
 /local/
+/config.yml*
+/config.yaml*
+/config/config.yml*
+/config/config.yaml*
+.env
+.env.*
+!.env.example
 
-# Logs
+# Build output
+/bin/
+/dist/
+/wzj_signin
+/wzj_signin.exe
+/wzj_sign
+/wzj_sign.exe
+*.test
+coverage.out
+
+# Logs and editors
 *.log
 /logs/
 /.logs/
-
-# IDE
 /.idea/
+.DS_Store
