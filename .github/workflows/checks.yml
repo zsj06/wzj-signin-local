@@ -2,7 +2,7 @@ name: Checks
 
 on:
   push:
-    branches-ignore: [main, master]
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 
@@ -34,3 +34,30 @@ jobs:
           curl -fsS http://127.0.0.1:8080/about | grep -q '<title>'
           test -f local/config.yml
           test -f data/secrets.json
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify local binding, first boot and persistence
+        env:
+          HOST_PORT: "18081"
+        run: |
+          trap 'docker compose logs; docker compose down -v' EXIT
+          docker compose up --build -d
+          test "$(docker compose port app 8080)" = "127.0.0.1:18081"
+          base=http://127.0.0.1:18081
+          curl -fsS --retry 5 --retry-connrefused --retry-all-errors "$base/home" | grep -q '<title>'
+          curl -fsS -H 'Content-Type: application/json' -d '{"defaultEmail":"ci@example.com","gpsLabels":[]}' "$base/api/frontendsettings"
+          docker compose up -d --force-recreate
+          curl -fsS --retry 5 --retry-all-errors "$base/api/frontendsettings" | grep -q 'ci@example.com'
+      - name: Verify ARM64 binary
+        run: |
+          docker build --platform linux/arm64 -t wzj:arm64 .
+          cid=$(docker create --platform linux/arm64 wzj:arm64)
+          docker cp "$cid:/app/wzj_sign" "$RUNNER_TEMP/wzj-arm64"
+          docker rm "$cid"
+          file "$RUNNER_TEMP/wzj-arm64" | grep -i 'aarch64'
