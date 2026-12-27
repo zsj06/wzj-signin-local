@@ -87,7 +87,7 @@ func pollOpenIDs(openIDs []string, concurrency int, fetch func(string) ([]model.
 
 			signList, err := fetch(openID)
 			if err != nil {
-				log.Printf("poll signs for %s failed: %v", openID, err)
+				log.Printf("poll signs failed: %v", err)
 				return
 			}
 			for _, sign := range signList {

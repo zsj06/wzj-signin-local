@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"wzj_signin/config"
 	"wzj_signin/db"
 	"wzj_signin/mail"
 	"wzj_signin/model"
@@ -19,6 +20,8 @@ import (
 
 	"github.com/spf13/viper"
 )
+
+var ErrInvalidOpenID = errors.New("登录信息失效")
 
 var getAllSignsUrl = "https://v18.teachermate.cn/wechat-api/v1/class-attendance/student/active_signs"
 var signInUrl = "https://v18.teachermate.cn/wechat-api/v1/class-attendance/student-sign-in"
@@ -61,18 +64,16 @@ func GetAllSigns(openId string) ([]model.SignData, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read active signs response: %w", err)
 	}
-	log.Println(openId+":GetAllSigns Response:", string(body))
 	if strings.Contains(string(body), "登录信息失效") {
 		// 1s后过期
-		log.Println(openId + ":Invalid OpenId!")
 		if _, err := db.Expire("wzj:user:"+openId, 1*time.Second); err != nil {
 			log.Println("Error setting key:", err)
 			return nil, err
 		}
-		return nil, errors.New("无效OpenId")
+		return nil, ErrInvalidOpenID
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return nil, fmt.Errorf("active signs request returned HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("active signs request returned HTTP %d", response.StatusCode)
 	}
 	var signList []model.SignData
 	if err := json.Unmarshal(body, &signList); err != nil {
@@ -104,7 +105,7 @@ func GetUserLocation(openId string) (float64, float64, bool) {
 	lat, err2 := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
 
 	if err1 != nil || err2 != nil {
-		log.Println("Error parsing user location:", val, err1, err2)
+		log.Println("Invalid GPS coordinates")
 		return 0, 0, false
 	}
 
@@ -124,16 +125,17 @@ func Signin(sign model.SignData, openId string) {
 	// 1. 避免重复签到
 	openidSign := fmt.Sprintf("wzj:repeat:%s%d", openId, signId)
 	if _, err := db.Get(openidSign); err == nil {
-		log.Println(randomNum, "Repeated Sign", openId, signId)
+		log.Println(randomNum, "Repeated Sign", signId)
 		return
 	}
 
 	// 1.1 避免并发/间隔过短导致重复请求：加一个短期 in-flight 锁
 	// 说明：startTimer 可能在上一次 Signin 还在 delay 时又启动新的 goroutine。
 	inflightKey := fmt.Sprintf("wzj:inflight:%s%d", openId, signId)
+	delay := config.Current().NormalDelay
 	lockSeconds := 120
 	if sign.IsGPS == 1 || ((sign.IsGPS + sign.IsQR) == 0) {
-		if d := viper.GetInt("app.normal_delay") + 120; d > lockSeconds {
+		if d := delay + 120; d > lockSeconds {
 			lockSeconds = d
 		}
 	}
@@ -142,7 +144,7 @@ func Signin(sign model.SignData, openId string) {
 		log.Println(randomNum, "Error acquiring inflight lock:", err)
 	}
 	if !locked {
-		log.Println(randomNum, "In-flight Sign", openId, signId)
+		log.Println(randomNum, "In-flight Sign", signId)
 		return
 	}
 	defer func() { _ = db.Del(inflightKey) }()
@@ -164,14 +166,13 @@ func Signin(sign model.SignData, openId string) {
 
 	// 3. 延时处理
 	if sign.IsGPS == 1 || ((sign.IsGPS + sign.IsQR) == 0) {
-		delay_time := viper.GetInt("app.normal_delay")
-		log.Println(randomNum, "delay for", delay_time)
-		time.Sleep(time.Duration(delay_time) * time.Second)
+		log.Println(randomNum, "delay for", delay)
+		time.Sleep(time.Duration(delay) * time.Second)
 	}
 
 	// 4. 再次检查重复
 	if _, err := db.Get(openidSign); err == nil {
-		log.Println(randomNum, "Repeated Sign x2", openId, signId)
+		log.Println(randomNum, "Repeated Sign x2", signId)
 		return
 	}
 
@@ -186,9 +187,6 @@ func Signin(sign model.SignData, openId string) {
 	if ok {
 		lat = userLat
 		lon = userLon
-		log.Printf("[%d] Using User GPS: %s (Lat: %f, Lon: %f)", randomNum, openId, lat, lon)
-	} else {
-		log.Printf("[%d] Using Default GPS (Lat: %f, Lon: %f)", randomNum, lat, lon)
 	}
 
 	// 如果都没配置，防止报错，给一个默认值
@@ -205,7 +203,6 @@ func Signin(sign model.SignData, openId string) {
 		offsetLon := float64(r.Intn(40)-20) * 0.000001
 		lat += offsetLat
 		lon += offsetLon
-		log.Printf("[%d] GPS Jittered to (Lat: %f, Lon: %f)", randomNum, lat, lon)
 	}
 
 	// 格式化为字符串
@@ -254,7 +251,7 @@ func Signin(sign model.SignData, openId string) {
 		return
 	}
 	bodyStr := string(body)
-	log.Println(randomNum, "Response:", bodyStr)
+	log.Println(randomNum, "Sign-in HTTP status:", response.StatusCode)
 
 	// 成功判定：有时返回 JSON(studentRank)，有时返回文本(你已经签到成功)
 	success := response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusMultipleChoices &&

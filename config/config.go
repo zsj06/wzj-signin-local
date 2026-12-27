@@ -44,7 +44,8 @@ type Secrets struct {
 var (
 	loadOnce sync.Once
 	loadErr  error
-	mu       sync.Mutex
+	mu       sync.RWMutex
+	current  AppConfig
 )
 
 func Load() error {
@@ -113,9 +114,6 @@ func Load() error {
 			if strings.TrimSpace(ovr.Mail.Password) != "" {
 				secrets.MailPassword = strings.TrimSpace(ovr.Mail.Password)
 				migratedSecrets = true
-				// rewrite overrides without password
-				ovr.Mail.Password = ""
-				_ = writeOverrides(ovr)
 			} else if p := strings.TrimSpace(viper.GetString("mail.password")); p != "" {
 				// 2) from config.yml
 				secrets.MailPassword = p
@@ -123,8 +121,30 @@ func Load() error {
 			}
 		}
 		if migratedSecrets {
-			_ = writeSecrets(secrets)
+			if err := writeSecrets(secrets); err != nil {
+				loadErr = err
+				return
+			}
 			applySecretsToViper(secrets)
+		}
+		// Only remove a legacy password after its replacement is safely stored.
+		if ovr.Mail.Password != "" {
+			ovr.Mail.Password = ""
+			if err := writeOverrides(ovr); err != nil {
+				loadErr = err
+				return
+			}
+		}
+		current = AppConfig{
+			NormalDelay: viper.GetInt("app.normal_delay"),
+			Mail: MailConfig{
+				Enabled:  viper.GetBool("mail.enabled"),
+				Host:     viper.GetString("mail.host"),
+				Port:     viper.GetInt("mail.port"),
+				Username: viper.GetString("mail.username"),
+				Password: viper.GetString("mail.password"),
+				From:     viper.GetString("mail.from"),
+			},
 		}
 	})
 	return loadErr
@@ -248,27 +268,28 @@ func ensureJSONFileIfMissing(path string, v any) error {
 	return nil
 }
 
+// Current returns a copy after Load. Viper stays read-only once startup completes.
+// The copy contains SMTP credentials. Use GetForUI for HTTP responses.
+func Current() AppConfig {
+	mu.RLock()
+	defer mu.RUnlock()
+	return current
+}
+
+func forUI(cfg AppConfig) AppConfigForUI {
+	hasPassword := cfg.Mail.Password != ""
+	cfg.Mail.Password = ""
+	return AppConfigForUI{NormalDelay: cfg.NormalDelay, Mail: cfg.Mail, PasswordSet: hasPassword}
+}
+
 func GetForUI() (AppConfigForUI, error) {
 	if err := Load(); err != nil {
 		return AppConfigForUI{}, err
 	}
-	cfg := AppConfigForUI{
-		NormalDelay: viper.GetInt("app.normal_delay"),
-		Mail: MailConfig{
-			Enabled:  viper.GetBool("mail.enabled"),
-			Host:     viper.GetString("mail.host"),
-			Port:     viper.GetInt("mail.port"),
-			Username: viper.GetString("mail.username"),
-			Password: "", // never echo
-			From:     viper.GetString("mail.from"),
-		},
-		PasswordSet: viper.GetString("mail.password") != "",
-	}
-	return cfg, nil
+	return forUI(Current()), nil
 }
 
-// UpdateFromUI persists overrides locally and applies them to viper at runtime.
-// If payload.Mail.Password is empty, it will keep the previously stored password.
+// UpdateFromUI saves a complete settings form. A blank password keeps the existing secret.
 func UpdateFromUI(payload AppConfig) (AppConfigForUI, error) {
 	if err := Load(); err != nil {
 		return AppConfigForUI{}, err
@@ -291,7 +312,6 @@ func UpdateFromUI(payload AppConfig) (AppConfigForUI, error) {
 		if err := writeSecrets(secrets); err != nil {
 			return AppConfigForUI{}, err
 		}
-		applySecretsToViper(secrets)
 	}
 
 	// Never persist password into appconfig.json
@@ -302,14 +322,13 @@ func UpdateFromUI(payload AppConfig) (AppConfigForUI, error) {
 		return AppConfigForUI{}, err
 	}
 
-	// Apply to viper runtime
-	applyToViper(payload)
-
-	return GetForUI()
+	payload.Mail.Password = secrets.MailPassword
+	current = payload
+	return forUI(current), nil
 }
 
 func applyToViper(cfg AppConfig) {
-	if cfg.NormalDelay > 0 {
+	if cfg.NormalDelay >= 0 {
 		viper.Set("app.normal_delay", cfg.NormalDelay)
 	}
 	viper.Set("mail.enabled", cfg.Mail.Enabled)

@@ -62,7 +62,7 @@ func receiveHandler(connection *websocket.Conn, done chan struct{}, signId int) 
 			continue
 		}
 		if !loggedOnce {
-			log.Println("QR url received:", signId, qrCodeUrl)
+			log.Println("QR code received:", signId)
 			loggedOnce = true
 		}
 

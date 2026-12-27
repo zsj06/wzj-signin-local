@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -14,6 +15,10 @@ import (
 )
 
 func RegisterOpenIDHandler(c *gin.Context) {
+	registerOpenID(c, service.GetAllSigns)
+}
+
+func registerOpenID(c *gin.Context, fetch func(string) ([]model.SignData, error)) {
 	var registerOpenIdData model.RegisterOpenIdData
 	if err := c.ShouldBindJSON(&registerOpenIdData); err != nil {
 		log.Println("Error binding JSON:", err.Error())
@@ -31,8 +36,12 @@ func RegisterOpenIDHandler(c *gin.Context) {
 	openId = strings.TrimSpace(openId)
 
 	// Verify first, so invalid credentials do not enter the monitoring pool.
-	if _, err := service.GetAllSigns(openId); err != nil {
-		c.JSON(http.StatusOK, gin.H{"message": "你提供的OpenId无效，请重新检查。"})
+	if _, err := fetch(openId); err != nil {
+		if errors.Is(err, service.ErrInvalidOpenID) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "登录信息已失效，请更新 OpenID 后再提交。"})
+			return
+		}
+		c.JSON(http.StatusBadGateway, gin.H{"error": "暂时无法验证 OpenID，请稍后重试。"})
 		return
 	}
 
@@ -51,12 +60,10 @@ func RegisterOpenIDHandler(c *gin.Context) {
 			_ = db.Del("wzj:user:" + openId)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "保存 GPS 信息失败"})
 			return
-		} else {
-			log.Println("Location saved for", openId, ":", location)
 		}
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "OpenId添加到监控池成功!"})
+	c.JSON(http.StatusOK, gin.H{"ok": true, "message": "已加入监控池，有效期最长 4 小时。可在历史页查看提醒。"})
 }
 
 func OpenIdsHandler(c *gin.Context) {

@@ -11,7 +11,9 @@ import (
 )
 
 func Start() error {
-	r := gin.Default()
+	// Request URLs may contain an OpenID or a QR token.
+	r := gin.New()
+	r.Use(gin.Recovery())
 	if err := r.SetTrustedProxies([]string{"127.0.0.1", "::1"}); err != nil {
 		return err
 	}

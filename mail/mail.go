@@ -1,36 +1,29 @@
-﻿package mail
+package mail
 
 import (
 	"fmt"
 	"wzj_signin/config"
 
-	"github.com/spf13/viper"
 	"gopkg.in/gomail.v2"
 )
 
 func SendEmail(title string, message string, to string) {
-	_ = config.Load()
-	mailEnabled := viper.GetBool("mail.enabled")
-	if !mailEnabled {
+	cfg := config.Current().Mail
+	if !cfg.Enabled {
 		return
 	}
-	mailHost := viper.GetString("mail.host")
-	mailPort := viper.GetInt("mail.port")
-	mailUsername := viper.GetString("mail.username")
-	mailPassword := viper.GetString("mail.password")
-	mailFrom := viper.GetString("mail.from")
 
 	m := gomail.NewMessage()
-	m.SetHeader("From", mailFrom)
+	m.SetHeader("From", cfg.From)
 	m.SetHeader("To", to)
 	m.SetHeader("Subject", title)
 	m.SetBody("text/plain", message)
 
-	d := gomail.NewDialer(mailHost, mailPort, mailUsername, mailPassword)
+	d := gomail.NewDialer(cfg.Host, cfg.Port, cfg.Username, cfg.Password)
 
 	if err := d.DialAndSend(m); err != nil {
-		fmt.Println("Error sending email to", to, err)
+		fmt.Println("Error sending email:", err)
 	} else {
-		fmt.Println(to, "Email sent successfully!")
+		fmt.Println("Email sent successfully!")
 	}
 }
