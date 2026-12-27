@@ -36,11 +36,13 @@
 				else active++;
 			}
 			row.clock.textContent = remaining === Infinity ? "无期限" : timeLeft(remaining);
+			const fraction = Math.min(1, remaining / (4 * 60 * 60));
+			row.track.style.setProperty("--remaining", Math.round(100 * fraction) + "%");
 			const status = expired ? "expired" : row.paused ? "paused" : "active";
 			if (row.el.dataset.state !== status) {
 				row.el.dataset.state = status;
 				row.state.textContent = expired ? "已过期" : row.paused ? "已暂停" : "监控中";
-				row.toggle.textContent = row.paused ? "继续" : "暂停";
+				row.toggle.querySelector("span").textContent = row.paused ? "继续" : "暂停";
 			}
 			row.toggle.disabled = row.remove.disabled = expired || saving;
 		}
@@ -56,6 +58,7 @@
 			el, toggle, remove,
 			state: el.querySelector(".monitorState"),
 			clock: el.querySelector(".monitorTime strong"),
+			track: el.querySelector(".track"),
 		};
 		el.querySelector(".monitorId").textContent = mask(id);
 		toggle.addEventListener("click", () => change(id, row.paused ? "resume" : "pause"));

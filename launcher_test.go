@@ -32,7 +32,8 @@ func TestEmbeddedWebFiles(t *testing.T) {
 	for _, path := range []string{
 		"/home", "/submit", "/settings", "/history", "/about",
 		"/static/app.css", "/static/app.js", "/static/monitors.js", "/static/alerts.js", "/static/alerts.css",
-		"/static/qr.html", "/static/logo_wzj_signin.png",
+		"/static/qr.html", "/static/logo_wzj_signin.png", "/static/notifications.js",
+		"/static/icons.svg", "/static/overview.svg",
 	} {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))

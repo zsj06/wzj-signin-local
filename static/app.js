@@ -9,26 +9,51 @@
 
 	// ===== modal =====
 	const modal = $id("modal");
+	// Keep the action buttons and focus behavior identical across pages.
+	if (modal) modal.innerHTML = `
+			<div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+				<div class="modal-head">
+					<p class="modal-title" id="modalTitle">提示</p>
+					<button class="modal-close" id="modalCloseBtn" type="button" aria-label="关闭">×</button>
+				</div>
+				<div class="modal-body" id="modalBody"></div>
+				<div class="modal-foot">
+					<button class="ghost" id="copyNoticeBtn" type="button" hidden>复制说明</button>
+					<button class="ghost" id="modalActionBtn" type="button" style="display: none">打开二维码页面</button>
+					<button class="pill primary" id="modalOkBtn" type="button">确定</button>
+				</div>
+			</div>`;
 	const modalBody = $id("modalBody");
 	const modalCloseBtn = $id("modalCloseBtn");
 	const modalOkBtn = $id("modalOkBtn");
 	const modalActionBtn = $id("modalActionBtn");
+	const copyNoticeBtn = $id("copyNoticeBtn");
+	let previousFocus;
 
-	function openModal(message) {
+	function openModal(message, title = "提示") {
 		if (!modal || !modalBody) {
 			alert(message || "");
 			return;
 		}
+		$id("modalTitle").textContent = title;
+		copyNoticeBtn.hidden = true;
 		modalBody.textContent = message || "";
 		if (modalActionBtn) {
 			modalActionBtn.style.display = "none";
 			modalActionBtn.onclick = null;
 		}
+		if (modal.getAttribute("aria-hidden") !== "false") {
+			previousFocus = document.activeElement;
+			document.querySelector(".shell").inert = true;
+		}
 		modal.setAttribute("aria-hidden", "false");
+		modalOkBtn.focus({ preventScroll: true });
 	}
 
 	function closeModal() {
-		if (!modal) return;
+		if (!modal || modal.getAttribute("aria-hidden") !== "false") return;
+		document.querySelector(".shell").inert = false;
+		previousFocus?.focus({ preventScroll: true });
 		modal.setAttribute("aria-hidden", "true");
 	}
 
@@ -186,7 +211,7 @@
 			const raw = localStorage.getItem(EVENTS_KEY);
 			if (!raw) return [];
 			const parsed = JSON.parse(raw);
-			return Array.isArray(parsed) ? parsed : [];
+			return Array.isArray(parsed) ? parsed.filter((e) => e && typeof e.ts === "number") : [];
 		} catch {
 			return [];
 		}
@@ -198,6 +223,8 @@
 		} catch {
 			// ignore
 		}
+		renderHomeStats();
+		renderEvents();
 	}
 
 	function addEvent(evt) {
@@ -291,9 +318,10 @@
 		if (!pending.length) return false;
 		const account = openId.length > 10 ? openId.slice(0, 5) + "…" + openId.slice(-4) : "•••";
 		openModal((registered ? "已加入监控池。" : "") + "账号 " + account +
-			" 有 " + pending.length + " 项正在进行的扫码签到。\n请打开二维码页面，用微信扫一扫完成签到。");
+			" 有 " + pending.length + " 项正在进行的扫码签到。\n请打开二维码页面，用微信扫一扫完成签到。", "扫码签到提醒");
 		if (modalActionBtn) {
 			modalActionBtn.style.display = "inline-flex";
+			modalActionBtn.focus({ preventScroll: true });
 			modalActionBtn.textContent = pending.length > 1 ? "打开第一项二维码" : "打开二维码页面";
 			modalActionBtn.onclick = () => window.open(pending[0].url, "_blank", "noopener,noreferrer");
 		}
@@ -310,7 +338,7 @@
 		return true;
 	}
 
-	// The home panel counts active and paused registrations together.
+	// Home counts active and paused registrations separately in monitors.js.
 	const monitorCount = $id("monitorList") ? null : $id("monitorCount");
 	const pollHint = $id("pollHint");
 
@@ -465,9 +493,6 @@
 						}
 					}
 				}
-
-				// 如果在历史页，顺便刷新
-				if ($id("eventList")) renderEvents();
 			} catch {
 				// ignore
 			}
@@ -475,6 +500,7 @@
 	}
 
 	// ===== render: home =====
+	let midnightUpdate;
 	function renderHomeStats() {
 		const statTotalQr = $id("statTotalQr");
 		const statLastQr = $id("statLastQr");
@@ -485,28 +511,23 @@
 		if (!statTotalQr || !statChart || !statChartLabels) return;
 
 		const events = loadEvents();
-		const qrEvents = events.filter((e) => e && e.type === "qr" && typeof e.ts === "number");
-		const gpsSigninEvents = events.filter(
-			(e) =>
-				e &&
-				e.type === "signin" &&
-				e.mode === "gps" &&
-				typeof e.ts === "number"
-		);
-		// “累计提交 OpenID 次数”= 只统计 submit
-		const submitEvents = events.filter((e) => e && e.type === "submit" && typeof e.ts === "number");
-		// “签到提醒次数”= 二维码提醒 + GPS 签到成功
-		const remindEvents = [...qrEvents, ...gpsSigninEvents].sort((a, b) => (b.ts || 0) - (a.ts || 0));
-
+		renderRecent(events);
+		const submitEvents = events.filter((e) => e.type === "submit");
+		const remindEvents = events.filter((e) => e.type === "qr" || (e.type === "signin" && e.mode === "gps"));
 		statTotalQr.textContent = String(remindEvents.length);
 		statTotalSubmit.textContent = String(submitEvents.length);
-		statLastQr.textContent = remindEvents.length ? "最近一次：" + formatTime(remindEvents[0].ts) : "最近一次：—";
-		statLastSubmit.textContent = submitEvents.length ? "最近一次：" + formatTime(submitEvents[0].ts) : "最近一次：—";
+		statLastQr.textContent = remindEvents.length ? "最近 " + shortTime(remindEvents[0].ts) : "暂无记录";
+		statLastSubmit.textContent = submitEvents.length ? "最近 " + shortTime(submitEvents[0].ts) : "暂无记录";
 
-		const days = [];
 		const now = new Date();
-		now.setHours(0, 0, 0, 0);
-		for (let i = 6; i >= 0; i--) days.push(new Date(now.getTime() - i * 86400000));
+		const weekday = now.toLocaleDateString("zh-CN", { weekday: "long" });
+		$id("today").textContent = now.toLocaleDateString("zh-CN", { dateStyle: "long" }) + "  " + weekday;
+		// The dashboard can stay open overnight without receiving new events.
+		clearTimeout(midnightUpdate);
+		const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+		midnightUpdate = setTimeout(renderHomeStats, tomorrow - now + 100);
+		const days = [];
+		for (let i = 6; i >= 0; i--) days.push(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i));
 
 		const dayCount = new Map();
 		for (const e of remindEvents) {
@@ -530,19 +551,18 @@
 
 		counts.forEach((c, idx) => {
 			const bar = document.createElement("div");
-			const h = c === 0 ? 8 : Math.round((c / max) * 78);
-			bar.style.height = `${h}px`;
-			bar.style.borderRadius = "12px";
-			bar.style.border = "1px solid var(--border)";
-			bar.style.background = c === 0 ? "rgba(234, 210, 215, 0.35)" : "rgba(200, 154, 166, 0.22)";
-			bar.style.opacity = c === 0 ? "0.55" : "1";
-			bar.title = `${toLocalDateKey(days[idx].getTime())}：${c} 次`;
+			bar.className = "bar";
+			bar.style.height = c ? (c / max * 75) + "%" : "3px";
+			if (c) bar.dataset.count = c;
+			bar.title = `${toLocalDateKey(days[idx].getTime())} · ${c} 次`;
+			bar.setAttribute("aria-label", bar.title);
+			bar.setAttribute("role", "img");
 			statChart.appendChild(bar);
 
 			const lab = document.createElement("div");
 			const mm = String(days[idx].getMonth() + 1).padStart(2, "0");
 			const dd = String(days[idx].getDate()).padStart(2, "0");
-			lab.textContent = `${mm}/${dd}`;
+			lab.textContent = idx === 6 ? "今天" : `${mm}/${dd}`;
 			statChartLabels.appendChild(lab);
 		});
 	}
@@ -591,7 +611,7 @@
 		if (defaultEmailInput) defaultEmailInput.value = settings.defaultEmail || "";
 
 		if (gpsLabelList) {
-			gpsLabelList.innerHTML = "";
+			gpsLabelList.textContent = settings.gpsLabels.length ? "" : "还没有 GPS 标签";
 			settings.gpsLabels.forEach((it) => {
 				const label = it && it.label ? String(it.label) : "";
 				const location = it && it.location ? String(it.location) : "";
@@ -605,85 +625,80 @@
 	}
 
 	// ===== render: events/history =====
+	function icon(name) {
+		return `<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#${name}"/></svg>`;
+	}
+
+	function shortTime(ts) {
+		return new Date(ts).toLocaleString("zh-CN", {
+			month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
+		});
+	}
+
+	function eventLabel(e) {
+		if (e.type === "qr") return ["scan", "blue", "二维码签到提醒"];
+		if (e.type === "submit") return ["new", "purple", "账号登记成功"];
+		if (e.type === "signin") return e.mode === "gps"
+			? ["pin", "green", "GPS 签到成功"] : ["check", "green", "普通签到成功"];
+		return ["history", "blue", "事件"];
+	}
+
+	function eventHeading(e) {
+		const [name, color, title] = eventLabel(e);
+		const id = String(e.openId || "");
+		const account = id.length > 10 ? id.slice(0, 5) + "…" + id.slice(-4) : "•••";
+		return `<i class="chip ${color}">${icon(name)}</i>
+			<div><strong>${title}</strong><span class="mono">${id ? escapeText(account) : ""}</span></div>`;
+	}
+
+	function renderRecent(events) {
+		const recent = $id("recentEvents");
+		$id("gettingStarted").hidden = events.length > 0;
+		recent.innerHTML = events.slice(0, 4).map((e) =>
+			`<li>${eventHeading(e)}<time>${shortTime(e.ts)}</time></li>`
+		).join("");
+	}
+
 	function renderEvents() {
 		const eventList = $id("eventList");
 		if (!eventList) return;
-
 		const events = loadEvents();
-		eventList.innerHTML = "";
-		if (!events.length) {
-			const empty = document.createElement("div");
-			empty.className = "hint";
-			empty.textContent = "暂无历史记录。";
-			eventList.appendChild(empty);
-			return;
-		}
-
+		eventList.innerHTML = events.length ? "" : '<p class="noHistory">暂无历史记录，登记账号后会在这里显示。</p>';
 		for (const e of events.slice(0, 40)) {
-			const card = document.createElement("div");
-			card.className = "card";
-			card.style.padding = "14px";
-			card.style.background = "rgba(255,255,255,0.76)";
-
-			const when = formatTime(e.ts);
-
-			if (e.type === "qr") {
-				const url = String(e.url || "");
-				const signId = escapeText(e.signId || "");
-				const openId = escapeText(e.openId || "");
-				card.innerHTML = `
-					<div style="display:flex;justify-content:space-between;gap:10px;align-items:center">
-						<div>
-							<div style="font-weight:800">二维码签到提醒</div>
-							<div class="hint" style="margin-top:4px">${when}${signId ? ` · signId: <span class="mono">${signId}</span>` : ""}</div>
-						</div>
-						<button class="pill primary" type="button">再次打开</button>
-					</div>
-					${openId ? `<div class="hint mono" style="margin-top:10px">openid: ${openId}</div>` : ""}
-					<div class="hint mono" style="margin-top:10px">${escapeText(url)}</div>
-				`;
-				card
-					.querySelector("button")
-					.addEventListener("click", () => window.open(url, "_blank", "noopener,noreferrer"));
-			} else if (e.type === "submit") {
-				const openId = escapeText(e.openId || "");
-				const gpsLabel = escapeText(e.gpsLabel || "");
-				const checked = Number.isInteger(e.activeCount) && Number.isInteger(e.qrCount)
-					? "登记时收到 " + e.activeCount + " 项签到，可打开的扫码签到 " + e.qrCount + " 项" : "";
-				const loc = escapeText(e.location || "");
-				const title = "提交 OpenID";
-				card.innerHTML = `
-					<div style="font-weight:800">${title}</div>
-					<div class="hint" style="margin-top:4px">${when}</div>
-					<div class="hint mono" style="margin-top:10px">openid: ${openId}</div>
-					${checked ? `<div class="hint" style="margin-top:8px">${checked}</div>` : ""}
-					${gpsLabel ? `<div class="hint" style="margin-top:6px">GPS 标签：<strong>${gpsLabel}</strong></div>` : ""}
-					${loc ? `<div class="hint mono" style="margin-top:6px">GPS 坐标：${loc}</div>` : ""}
-				`;
-			} else if (e.type === "signin") {
-				const openId = escapeText(e.openId || "");
-				const mode = escapeText(e.mode || "");
-				const courseName = escapeText(e.courseName || "");
-				const courseId = e.courseId != null ? escapeText(e.courseId) : "";
-				const signId = e.signId != null ? escapeText(e.signId) : "";
-				const title = mode === "gps" ? "GPS 签到成功" : "普通签到成功";
-				const rankLine =
-					e.studentRank != null && e.signRank != null
-						? `签到No.<span class="mono">${escapeText(e.signRank)}</span> · 你是第 <span class="mono">${escapeText(
-								e.studentRank
-							)}</span> 个`
-						: "";
-				card.innerHTML = `
-					<div style="font-weight:800">${title}</div>
-					<div class="hint" style="margin-top:4px">${when}${courseName ? ` · ${courseName}` : ""}</div>
-					${openId ? `<div class="hint mono" style="margin-top:10px">openid: ${openId}</div>` : ""}
-					${courseId || signId ? `<div class="hint" style="margin-top:6px">C${courseId || "?"} / S${signId || "?"}</div>` : ""}
-					${rankLine ? `<div class="hint" style="margin-top:6px">${rankLine}</div>` : ""}
-				`;
-			} else {
-				card.innerHTML = `<div style="font-weight:800">事件</div><div class="hint" style="margin-top:4px">${when}</div>`;
+			const card = document.createElement("article");
+			card.className = "event";
+			card.innerHTML = `<header>${eventHeading(e)}<time>${formatTime(e.ts)}</time></header>`;
+			const details = document.createElement("details");
+			details.innerHTML = "<summary>查看详情</summary>";
+			function line(parent, text) {
+				const p = document.createElement("p");
+				p.textContent = text;
+				parent.appendChild(p);
 			}
-
+			if (e.openId) line(details, "OpenID  " + e.openId);
+			if (e.type === "qr" && e.url) {
+				const button = document.createElement("button");
+				button.type = "button";
+				button.className = "pill compact";
+				button.textContent = "再次打开";
+				button.addEventListener("click", () => window.open(e.url, "_blank", "noopener,noreferrer"));
+				card.querySelector("header").appendChild(button);
+				if (e.signId) line(details, "签到编号  " + e.signId);
+				line(details, e.url);
+			} else if (e.type === "submit") {
+				if (Number.isInteger(e.activeCount) && Number.isInteger(e.qrCount)) {
+					line(card, `登记时收到 ${e.activeCount} 项签到，可打开的扫码签到 ${e.qrCount} 项`);
+				}
+				if (e.gpsLabel) line(details, "GPS 标签  " + e.gpsLabel);
+				if (e.location) line(details, "GPS 坐标  " + e.location);
+			} else if (e.type === "signin") {
+				if (e.courseName) line(card, e.courseName);
+				if (e.courseId != null || e.signId != null) line(details, `C${e.courseId ?? "?"} / S${e.signId ?? "?"}`);
+				if (e.studentRank != null && e.signRank != null) {
+					line(details, `签到 No.${e.signRank} · 你是第 ${e.studentRank} 个`);
+				}
+			}
+			if (details.childElementCount > 1) card.appendChild(details);
 			eventList.appendChild(card);
 		}
 	}
@@ -744,13 +759,13 @@
 
 			if (!email) {
 				setStatus("bad", "请先设置默认邮箱");
-				openModal("提交页已隐藏邮箱输入。请先到“设置”页保存默认邮箱，再回来提交。");
+				openModal("请先到“系统设置”保存默认邮箱，再回来登记。");
 				return;
 			}
 
 			if (!labelIdx || !gpsLabel || !location) {
 				setStatus("bad", "请选择 GPS 标签");
-				openModal("请选择一个 GPS 标签（在“设置”页创建后可选）。");
+				openModal("请选择一个 GPS 标签（可在“系统设置”添加）。");
 				return;
 			}
 
@@ -801,7 +816,7 @@
 				);
 			} finally {
 				submitBtn.disabled = false;
-				submitBtn.textContent = "提交";
+				submitBtn.textContent = "提交登记";
 			}
 		});
 	}
@@ -817,7 +832,7 @@
 				const list = await startPendingQrPollAll();
 				if (list === undefined) return;
 				if (!list) return openModal("暂时无法读取监控池，页面会自动重试。");
-				if (!list.length) return openModal("提醒已开启。请在主页继续监控或提交新账号。");
+				if (!list.length) return openModal("提醒已开启。请在监控概览继续监控或登记新账号。");
 				openModal("浏览器提醒已开启，请保持页面打开。");
 			});
 		}
@@ -990,13 +1005,16 @@
 
 	function wireHelpButtons() {
 		const quickNoticeBtn = $id("quickNoticeBtn");
-		const copyNoticeBtn = $id("copyNoticeBtn");
-		const noticeBox = $id("noticeBox");
+		const noticeBox = $id("instructions")?.content.querySelector("ol");
 
 		const helpText = () => Array.from(noticeBox.querySelectorAll("li"), (li, i) =>
 			`${i + 1}. ${li.textContent.trim()}`
 		).join("\n");
-		if (quickNoticeBtn && noticeBox) quickNoticeBtn.addEventListener("click", () => openModal(helpText()));
+		if (quickNoticeBtn && noticeBox) quickNoticeBtn.addEventListener("click", () => {
+			openModal("", "使用说明");
+			modalBody.appendChild(noticeBox.cloneNode(true));
+			copyNoticeBtn.hidden = false;
+		});
 
 		if (copyNoticeBtn && noticeBox) {
 			copyNoticeBtn.addEventListener("click", async () => {
@@ -1017,15 +1035,31 @@
 		renderHomeStats();
 	}
 
-	function markActiveNav() {
-		const page = document.body.getAttribute("data-page") || "";
-		document.querySelectorAll(".navbtn[data-page]").forEach((el) => {
-			el.classList.toggle("active", el.getAttribute("data-page") === page);
-		});
+	function renderNavigation() {
+		const sidebar = $id("sidebar");
+		if (!sidebar) return;
+		const page = document.body.getAttribute("data-page");
+		const items = [
+			["home", "/home", "grid", "监控概览"],
+			["submit", "/submit", "new", "账号登记"],
+			["remind", "/history", "history", "提醒历史"],
+			["settings", "/settings", "settings", "系统设置"],
+			["about", "/about", "info", "关于项目"],
+		];
+		sidebar.innerHTML = `
+			<a class="brand" href="/home">
+				<span class="brandMark">${icon("logo")}</span>
+				<span>微助教签到助手</span>
+			</a>
+			<nav aria-label="主导航">${items.map(([key, href, name, label]) =>
+				`<a class="navbtn${key === page ? " active" : ""}" data-page="${key}" href="${href}"
+					${key === page ? 'aria-current="page"' : ""}>${icon(name)}${label}</a>`
+			).join("")}</nav>
+			<div class="edition">${icon("shield")}本地版</div>`;
 	}
 
 	// ===== init =====
-	markActiveNav();
+	renderNavigation();
 	renderAll();
 	wireSubmitPage();
 	wireHistoryPage();
@@ -1047,6 +1081,10 @@
 		if (loadPollState().enabled) startPendingQrPollAll();
 	});
 	window.addEventListener("storage", (event) => {
+		if (event.key === EVENTS_KEY || event.key === null) {
+			renderHomeStats();
+			renderEvents();
+		}
 		if (event.key !== POLL_KEY && event.key !== null) return;
 		temporaryPollState = null;
 		syncPollState(true);

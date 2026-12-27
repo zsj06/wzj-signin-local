@@ -6,278 +6,330 @@
         <title>二维码签到</title>
         <style>
             :root {
-                /* Morandi - light pink theme */
-                --bg: #f3e7e8;
-                --panel: #f8eff0;
-                --panel-strong: #fbf7f7;
-                --text: #2f2a2a;
-                --muted: #736b6b;
-                --border: rgba(86, 62, 66, 0.16);
-                --shadow: 0 16px 46px rgba(86, 62, 66, 0.14);
-                --accent: #c89aa6;
-                --accent-2: #ead2d7;
-                --danger: #d6a1a8;
-                --ok: #9bb7ad;
+                --bg: #f5f7fb;
+                --text: #18233b;
+                --muted: #65738c;
+                --accent: #345ff4;
+                --border: #e3e8f1;
             }
 
-            * {
-                box-sizing: border-box;
-            }
-
+            * { box-sizing: border-box; }
             body {
                 margin: 0;
-                font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto,
-                    Helvetica, Arial;
                 background: var(--bg);
                 color: var(--text);
+                font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang SC",
+                    "Microsoft YaHei", sans-serif;
+                font-variant-numeric: tabular-nums;
             }
 
             .wrap {
                 min-height: 100vh;
+                min-height: 100svh;
                 display: grid;
+                grid-template-columns: minmax(0, 1fr);
                 place-items: center;
-                padding: 28px;
+                padding: 24px;
             }
 
             .card {
-                width: min(520px, 100%);
-                background: rgba(255, 255, 255, 0.76);
+                width: min(504px, 100%);
+                padding: 26px;
                 border: 1px solid var(--border);
-                border-radius: 22px;
-                box-shadow: var(--shadow);
-                overflow: hidden;
+                border-radius: 18px;
+                background: #fff;
+                box-shadow: 0 12px 40px #2334540a, 0 2px 6px #23345405;
             }
 
-            .head {
-                padding: 18px 18px 10px 18px;
+            .icon {
+                width: 18px;
+                height: 18px;
+                flex: none;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 1.8;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+            }
+
+            .head, .time, .meta, .prompt, .source {
                 display: flex;
-                align-items: baseline;
-                justify-content: space-between;
-                gap: 12px;
+                align-items: center;
+                gap: 7px;
             }
 
-            h1 {
-                margin: 0;
-                font-size: 16px;
-                font-weight: 800;
-                letter-spacing: 0.2px;
-            }
-
-            .time {
-                font-size: 12px;
-                color: var(--muted);
-                white-space: nowrap;
-            }
-
-            .body {
-                padding: 10px 18px 18px 18px;
+            .head { gap: 12px; }
+            .brand {
                 display: grid;
-                gap: 14px;
+                place-items: center;
+                width: 44px;
+                height: 44px;
+                flex: none;
+                color: #fff;
+                background: var(--accent);
+                border-radius: 14px;
             }
+            .brand .icon { width: 26px; height: 26px; }
+            .heading { min-width: 0; }
+            h1 { font-size: 20px; line-height: 1.35; margin: 0 0 2px; }
+            .identifier, .time, .meta, .source { color: var(--muted); font-size: 13px; }
+            .identifier { overflow-wrap: anywhere; }
+            .time { margin-left: auto; white-space: nowrap; }
+            .time .icon, .source .icon { width: 16px; height: 16px; }
 
-            .hint {
-                font-size: 13px;
-                color: var(--muted);
+            .status {
+                display: flex;
+                align-items: flex-start;
+                gap: 11px;
+                margin: 20px 0 24px;
+                background: #eff4ff;
+                color: #294eac;
+                border-radius: 12px;
+                padding: 12px 15px;
                 line-height: 1.6;
             }
 
+            .status::before {
+                content: "";
+                flex: none;
+                width: 8px;
+                height: 8px;
+                margin: .5em 0 0 2px;
+                background: currentColor;
+                box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 10%, transparent);
+                border-radius: 50%;
+            }
+            .status[data-tone="ready"] { background: #ebf9f2; color: #147451; }
+            .status[data-tone="warning"] { background: #fff6e6; color: #8b5205; }
+            .status[data-tone="error"] { background: #fff0f0; color: #b32f3c; }
+
             .qrbox {
-                width: 100%;
+                position: relative;
+                width: min(278px, 100%);
+                aspect-ratio: 1;
+                margin: 0 auto;
                 display: grid;
                 place-items: center;
-                padding: 14px;
-                border-radius: 18px;
+                padding: 8px;
+                background: #fff;
                 border: 1px solid var(--border);
-                background: var(--panel-strong);
-                min-height: 280px;
+                border-radius: 16px;
             }
 
-            @media (max-width: 440px) {
-                .wrap { padding: 8px; }
-                .body { padding: 10px 12px 16px; min-width: 0; }
-                .qrbox { min-height: 0; }
-                .row { flex-wrap: wrap; }
+            .corners {
+                position: absolute;
+                inset: -1px;
+                width: calc(100% + 2px);
+                height: calc(100% + 2px);
+                pointer-events: none;
+                fill: none;
+                stroke: var(--accent);
+                stroke-width: 3;
+                stroke-linecap: round;
             }
 
             .qrimg {
-                width: min(240px, 100%);
-                height: auto;
-                aspect-ratio: 1;
-                border-radius: 18px;
-                border: 1px solid var(--border);
-                background: rgba(215, 196, 166, 0.18);
                 display: none;
+                width: 100%;
+                aspect-ratio: 1;
+                image-rendering: pixelated;
             }
 
             .spinner {
-                width: 42px;
-                height: 42px;
-                border-radius: 999px;
-                border: 3px solid rgba(139, 122, 115, 0.22);
-                border-top-color: rgba(139, 122, 115, 0.6);
-                animation: spin 0.9s linear infinite;
+                position: relative;
+                width: 80px;
+                height: 80px;
+                border-radius: 50%;
+                color: var(--accent);
+                background: #eff4ff;
             }
-
-            @keyframes spin {
-                to {
-                    transform: rotate(360deg);
-                }
+            .spinner .icon { width: 36px; height: 36px; margin: 22px; stroke-width: 1.5; }
+            .spinner::after {
+                content: "";
+                position: absolute;
+                inset: 0;
+                border: 3px solid transparent;
+                border-top-color: var(--accent);
+                border-radius: 50%;
+                animation: spin 1.2s linear infinite;
             }
-
-            .row {
-                display: flex;
-                gap: 10px;
-                justify-content: space-between;
-                align-items: center;
-            }
-
-            /* Buttons (match home page styles) */
-            .pill {
-                border: 1px solid var(--border);
-                border-radius: 999px;
-                background: rgba(234, 210, 215, 0.55);
-                color: var(--text);
-                padding: 10px 14px;
-                font-size: 13px;
-                font-weight: 800;
-                cursor: pointer;
-                text-decoration: none;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                transition: transform 120ms ease, filter 180ms ease, background 180ms ease,
-                    border-color 180ms ease, color 180ms ease;
-                will-change: transform;
-            }
-
-            .pill:hover {
-                transform: translateY(-1px);
-                filter: brightness(1.03);
-            }
-
-            .pill:active {
-                transform: translateY(0) scale(0.98);
-                filter: brightness(0.98);
-            }
-
-            .pill:focus-visible {
-                box-shadow: 0 0 0 3px rgba(200, 154, 166, 0.26);
-            }
-
-            .pill.primary {
-                background: rgba(200, 154, 166, 0.28);
-                border-color: rgba(200, 154, 166, 0.38);
-            }
-
-            .pill:disabled {
-                opacity: 0.7;
-                cursor: not-allowed;
-            }
-
-            .ghost {
-                border: 1px solid var(--border);
-                border-radius: 999px;
-                padding: 10px 14px;
-                background: rgba(234, 210, 215, 0.45);
-                color: var(--text);
-                font-size: 13px;
-                font-weight: 800;
-                cursor: pointer;
-                text-decoration: none;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                transition: transform 120ms ease, filter 180ms ease, background 180ms ease,
-                    border-color 180ms ease, color 180ms ease;
-                will-change: transform;
-            }
-
-            .ghost:hover {
-                transform: translateY(-1px);
-                filter: brightness(1.03);
-            }
-
-            .ghost:active {
-                transform: translateY(0) scale(0.98);
-                filter: brightness(0.98);
-            }
-
-            .ghost:focus-visible {
-                box-shadow: 0 0 0 3px rgba(200, 154, 166, 0.26);
-            }
-
-            .ghost:disabled {
-                opacity: 0.7;
-                cursor: not-allowed;
-            }
-
-            .progress {
-                height: 10px;
-                background: rgba(139, 122, 115, 0.14);
-                border-radius: 999px;
-                overflow: hidden;
-                border: 1px solid var(--border);
-            }
-
-            .bar {
-                height: 100%;
-                width: 0%;
-                background: rgba(215, 196, 166, 0.75);
-                transition: width 0.2s linear;
-            }
+            @keyframes spin { to { transform: rotate(360deg); } }
+            .unavailable { display: none; width: 48px; height: 48px; color: var(--muted); }
+            .qrbox[data-unavailable] .spinner { display: none !important; }
+            .qrbox[data-unavailable] .unavailable { display: block; }
 
             .meta {
-                display: flex;
+                flex-wrap: wrap;
                 justify-content: space-between;
-                align-items: center;
-                gap: 10px;
-                font-size: 12px;
-                color: var(--muted);
+                margin: 22px 0 10px;
+            }
+            .prompt { color: var(--text); font-weight: 500; }
+            .prompt .icon { color: var(--accent); }
+            #countdown { font-weight: 600; color: var(--text); }
+            .progress {
+                height: 4px;
+                background: #edf1f7;
+                border-radius: 4px;
+                overflow: hidden;
+            }
+            .bar {
+                width: 0;
+                height: 100%;
+                border-radius: inherit;
+                background: var(--accent);
+                transition: width .1s linear;
             }
 
-            .mono {
-                font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-                    "Liberation Mono", "Courier New", monospace;
-                word-break: break-all;
+            .actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 20px; }
+            .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+            .row button {
+                display: flex;
+                gap: 8px;
+                align-items: center;
+                justify-content: center;
+                padding: 10px 8px;
+                min-height: 44px;
+                font: inherit;
+                font-weight: 600;
+                cursor: pointer;
+                color: var(--text);
+                background: #fff;
+                border: 1px solid #d8dfec;
+                border-radius: 12px;
+                transition: background .15s, border-color .15s;
+            }
+            .row button:hover { background: var(--bg); border-color: #bac9e3; }
+            .row .primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+            .row .primary:hover { background: #224cdd; border-color: #224cdd; }
+            .row button:disabled { cursor: not-allowed; opacity: .6; }
+            .row button:focus-visible, #qrcodeText:focus-visible {
+                outline: 3px solid #a9bfff;
+                outline-offset: 2px;
+            }
+
+            .source {
+                min-width: 0;
+                justify-content: center;
+                font-size: 12px;
+                padding: 2px;
+            }
+            #qrcodeText {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                user-select: all;
+            }
+            #qrcodeText:focus {
+                text-overflow: clip;
+                overflow-x: auto;
+                scrollbar-width: none;
+            }
+
+            @media (max-width: 480px) {
+                .wrap { padding: 12px; }
+                .card { padding: 18px 16px; }
+                .head { gap: 9px; }
+                .brand { width: 40px; height: 40px; border-radius: 12px; }
+                h1 { font-size: 18px; }
+                .time { font-size: 12px; white-space: normal; text-align: right; flex: none; }
+                .time .icon { display: none; }
+                #datetime { width: 7em; }
+                .status { margin: 16px 0 20px; font-size: 13px; }
+                .meta { margin-top: 18px; font-size: 12px; }
+                .row { grid-template-columns: 1fr 1.2fr; gap: 8px; }
+                .row button { font-size: 13px; gap: 5px; }
+            }
+            @media (max-width: 360px) {
+                .wrap { padding: 8px; }
+                .card { padding: 16px 12px; }
+                .row .icon { width: 16px; height: 16px; }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .spinner::after { animation: none; }
+                .bar { transition: none; }
             }
         </style>
-        <link rel="stylesheet" href="/static/alerts.css?v=local-5" />
+        <link rel="stylesheet" href="/static/alerts.css?v=local-9" />
     </head>
     <body>
-        <div class="wrap">
-            <div class="card">
-                <div class="head">
-                    <h1>二维码签到</h1>
-                    <div class="time" id="datetime">--</div>
+        <main class="wrap">
+            <section class="card" aria-labelledby="qrTitle">
+                <header class="head">
+                    <div class="brand">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3M2 12h20M8 8h8M8 16h8"/>
+                        </svg>
+                    </div>
+                    <div class="heading">
+                        <h1 id="qrTitle">二维码签到</h1>
+                        <div class="identifier">签到编号 <span id="signIdText">--</span></div>
+                    </div>
+                    <div class="time">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+                        </svg>
+                        <span id="datetime">--</span>
+                    </div>
+                </header>
+
+                <div class="status" id="statusText" role="status">正在等待二维码生成（自动刷新中）…</div>
+
+                <div class="qrbox">
+                    <svg class="corners" viewBox="0 0 278 278" aria-hidden="true">
+                        <path d="M2 28V16A14 14 0 0 1 16 2h12m222 0h12a14 14 0 0 1 14 14v12m0 222v12a14 14 0 0 1-14 14h-12m-222 0H16a14 14 0 0 1-14-14v-12"/>
+                    </svg>
+                    <div class="spinner" id="spinner" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24">
+                            <rect x="3" y="3" width="7" height="7" rx="1.3"/>
+                            <rect x="14" y="3" width="7" height="7" rx="1.3"/>
+                            <rect x="3" y="14" width="7" height="7" rx="1.3"/>
+                            <path d="M14 14h3v3h-3v4m7-7v1m0 3v3h-3"/>
+                        </svg>
+                    </div>
+                    <img id="qrcodeImage" class="qrimg" alt="扫描此二维码签到" />
+                    <svg class="icon unavailable" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M3 3l18 18M4 8v10a2 2 0 0 0 2 2h10M8 4h10a2 2 0 0 1 2 2v10M4 16l5-5 2 2"/>
+                        <circle cx="15.5" cy="8.5" r="1.5"/>
+                    </svg>
                 </div>
 
-                <div class="body">
-                    <div class="hint" id="statusText">正在等待二维码生成（自动刷新中）…</div>
-
-                    <div class="qrbox">
-                        <div class="spinner" id="spinner" aria-label="Loading"></div>
-                        <img id="qrcodeImage" class="qrimg" alt="扫描此二维码签到" />
+                <div class="meta">
+                    <div class="prompt">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>
+                        </svg>
+                        请用微信扫一扫
                     </div>
+                    <span>本页收到后已过 <span id="countdown">--</span></span>
+                </div>
+                <div class="progress" aria-hidden="true"><div class="bar" id="progressBar"></div></div>
 
-                    <div class="meta">
-                        <div>
-                            signId：<span class="mono" id="signIdText">--</span>
-                        </div>
-                        <div>本页收到后已过 <span id="countdown">--</span></div>
-                    </div>
-
-                    <div class="progress"><div class="bar" id="progressBar"></div></div>
+                <div class="actions">
                     <section id="monitorAlerts" aria-label="账号监控提醒" hidden></section>
-
                     <div class="row">
-                        <button class="pill primary" id="refreshBtn" type="button">手动刷新</button>
-                        <button class="ghost" id="copyBtn" type="button">复制二维码链接</button>
+                        <button class="primary" id="refreshBtn" type="button">
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M21 5v6h-6M3 19v-6h6M4 9a8.5 8.5 0 0 1 14-3l3 5m-18 2 3 5a8.5 8.5 0 0 0 14-3"/>
+                            </svg>
+                            手动刷新
+                        </button>
+                        <button id="copyBtn" type="button" disabled>
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                                <rect x="8" y="8" width="13" height="13" rx="2"/>
+                                <path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/>
+                            </svg>
+                            复制二维码链接
+                        </button>
                     </div>
-
-                    <div class="hint mono" id="qrcodeText">（收到二维码后会显示链接）</div>
+                    <div class="source">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2m3 6a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/>
+                        </svg>
+                        <span id="qrcodeText" tabindex="0" aria-label="二维码链接">收到二维码后会显示链接</span>
+                    </div>
                 </div>
-            </div>
-        </div>
+            </section>
+        </main>
 
         <script>
             const urlParams = new URLSearchParams(window.location.search);
@@ -291,6 +343,7 @@
             const progressBar = document.getElementById("progressBar");
             const qrcodeText = document.getElementById("qrcodeText");
             const qrcodeImage = document.getElementById("qrcodeImage");
+            const qrBox = document.querySelector(".qrbox");
             const spinner = document.getElementById("spinner");
             const refreshBtn = document.getElementById("refreshBtn");
             const copyBtn = document.getElementById("copyBtn");
@@ -304,6 +357,13 @@
             let cycleStartAt = 0;
             let requestVersion = 0;
             const TTL_MS = 10 * 1000;
+
+            function setStatus(message, tone = "waiting") {
+                // 同一条状态不重复播报，图片不可用时显示占位图标。
+                if (statusText.textContent !== message) statusText.textContent = message;
+                if (statusText.dataset.tone !== tone) statusText.dataset.tone = tone;
+                qrBox.toggleAttribute("data-unavailable", imageFailed || (!lastQrUrl && tone === "error"));
+            }
 
             function updateTime() {
                 const now = new Date();
@@ -322,6 +382,7 @@
 
             function renderQr(qrUrl) {
                 qrcodeText.textContent = qrUrl;
+                copyBtn.disabled = false;
                 imageFailed = false;
                 qrcodeImage.src = "/qrimg/" + encodeURIComponent(sign) + "?v=" + Date.now();
                 qrcodeImage.style.display = "block";
@@ -332,13 +393,14 @@
                 imageFailed = true;
                 qrcodeImage.style.display = "none";
                 spinner.style.display = "none";
-                statusText.textContent = "本地二维码图片加载失败，请点击“手动刷新”重试。";
+                setStatus("本地二维码图片加载失败，请点击“手动刷新”重试。", "error");
             });
 
             function renderWaiting() {
                 qrcodeImage.style.display = "none";
                 spinner.style.display = "block";
-                qrcodeText.textContent = "（收到二维码后会显示链接）";
+                qrcodeText.textContent = "收到二维码后会显示链接";
+                copyBtn.disabled = true;
             }
 
             function tickCountdown() {
@@ -360,24 +422,25 @@
                 if (imageFailed) return;
                 const cached = lastQrUrl ? "下方是上次收到的码，可能已失效。" : "";
                 if (connection === "failed" || failedToStart && !connection) {
-                    statusText.textContent = "二维码连接中断或未能建立。请点“手动刷新”重连。" + cached;
+                    setStatus("二维码连接中断或未能建立。请点“手动刷新”重连。" + cached, "error");
                 } else if (connection === "connecting") {
-                    statusText.textContent = "正在连接二维码服务…" + cached;
+                    setStatus("正在连接二维码服务…" + cached, cached ? "warning" : "waiting");
                 } else if (connection === "waiting" || !lastQrUrl) {
                     const waiting = connection === "waiting"
                         ? "已连接，正在等待微助教发送二维码。"
                         : "正在等待二维码。";
-                    statusText.textContent = waiting + (Date.now() - waitingSince >= 15000 ? waitMessage : "") + cached;
+                    const delayed = Date.now() - waitingSince >= 15000;
+                    setStatus(waiting + (delayed ? waitMessage : "") + cached, delayed || cached ? "warning" : "waiting");
                 } else if (Date.now() - cycleStartAt >= TTL_MS) {
-                    statusText.textContent = "尚未收到新码，当前图片可能已失效。请以课堂现场为准。";
+                    setStatus("尚未收到新码，当前图片可能已失效。请以课堂现场为准。", "warning");
                 } else {
-                    statusText.textContent = "已收到二维码，正在等待下一次更新。";
+                    setStatus("已收到二维码，正在等待下一次更新。", "ready");
                 }
             }
 
             async function fetchQRCode({ forceHint = false } = {}) {
                 if (!sign) {
-                    statusText.textContent = "缺少签到编号，请从提醒重新打开页面。";
+                    setStatus("缺少签到编号，请从提醒重新打开页面。", "error");
                     renderWaiting();
                     return;
                 }
@@ -406,7 +469,7 @@
                     updateStatus();
                 } catch {
                     if (version === requestVersion) {
-                        statusText.textContent = "无法访问本地助手，请检查程序是否仍在运行。页面会自动重试。";
+                        setStatus("无法访问本地助手，请检查程序是否仍在运行。页面会自动重试。", "error");
                     }
                 } finally {
                     if (version === requestVersion) fetching = false;
@@ -434,9 +497,9 @@
                 if (!lastQrUrl) return;
                 try {
                     await navigator.clipboard.writeText(lastQrUrl);
-                    statusText.textContent = "已复制二维码链接";
+                    setStatus("已复制二维码链接", "ready");
                 } catch {
-                    statusText.textContent = "复制失败：浏览器不允许或不支持剪贴板 API";
+                    setStatus("复制失败：浏览器不允许或不支持剪贴板 API", "error");
                 }
             });
 

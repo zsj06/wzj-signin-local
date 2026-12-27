@@ -3,124 +3,109 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>主页 · 微助教签到助手 · 本地版</title>
-		<link rel="stylesheet" href="/static/app.css?v=local-7" />
-		<link rel="stylesheet" href="/static/alerts.css?v=local-5" />
+		<title>监控概览 · 微助教签到助手 · 本地版</title>
+		<link rel="stylesheet" href="/static/app.css?v=local-9" />
+		<link rel="stylesheet" href="/static/alerts.css?v=local-9" />
 	</head>
 	<body data-page="home">
 		<div class="shell">
 			<div class="app">
-				<aside class="sidebar">
-					<div class="brand" title="WZJ">W</div>
-
-					<div class="nav" aria-label="Navigation">
-						<a class="navbtn" href="/home" data-page="home" title="主页">🏠</a>
-						<a class="navbtn" href="/submit" data-page="submit" title="提交">➕</a>
-						<a class="navbtn" href="/history" data-page="remind" title="历史">🕘</a>
-						<a class="navbtn" href="/settings" data-page="settings" title="设置">⚙️</a>
-					</div>
-
-					<div class="sidebar-spacer"></div>
-				</aside>
+				<aside class="sidebar" id="sidebar"></aside>
 
 				<main class="main">
-					<div class="topbar">
+					<header class="topbar">
 						<div class="title">
-							<h1>主页</h1>
-							<p>微助教签到助手 · 本地版</p>
+							<h1>监控概览</h1>
+							<p><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#calendar"/></svg><span id="today"></span></p>
 						</div>
 						<div class="actions">
-							<a class="ghost" href="/about">关于</a>
-							<button class="pill primary" id="quickNoticeBtn" type="button">使用说明</button>
+							<button class="ghost" id="quickNoticeBtn" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#book"/></svg>使用说明</button>
+							<a class="pill primary" href="/submit"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"/></svg>登记账号</a>
 						</div>
-					</div>
+					</header>
 					<section id="monitorAlerts" aria-label="账号监控提醒" hidden></section>
 
+					<section class="overview" aria-label="监控概况">
+						<div class="metric">
+							<span><i class="chip blue"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#pulse"/></svg></i>监控中</span>
+							<div><strong id="monitorCount">—</strong>个账号</div>
+						</div>
+						<div class="metric">
+							<span><i class="chip amber"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#pause"/></svg></i>已暂停</span>
+							<div><strong id="pausedCount">—</strong>个账号</div>
+						</div>
+						<a class="metric" href="/history" title="管理浏览器提醒">
+							<span><i class="chip purple"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bell"/></svg></i>浏览器提醒</span>
+							<div><strong id="reminderStatus">查询中…</strong><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#chevron"/></svg></div>
+						</a>
+					</section>
+
 					<section class="card monitors" aria-labelledby="monitorTitle">
-						<div class="monitorHeader">
-							<h2 id="monitorTitle">监控管理</h2>
-							<div class="actions">
-								<button id="monitorRefresh" class="ghost" type="button">刷新</button>
-								<a class="pill primary" href="/submit">＋ 登记账号</a>
-							</div>
-						</div>
-						<div class="monitorSummary">
-							<span>监控中 <strong id="monitorCount">—</strong></span>
-							<span>已暂停 <strong id="pausedCount">—</strong></span>
-							<a href="/history">浏览器提醒 <span id="reminderStatus">查询中…</span> ›</a>
-						</div>
+						<header class="cardHead">
+							<h2 id="monitorTitle"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#list"/></svg>监控列表</h2>
+							<button id="monitorRefresh" class="ghost compact" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#refresh"/></svg>刷新</button>
+						</header>
 						<p id="monitorError" role="alert"></p>
 						<p id="monitorNotice" role="status">正在读取监控列表…</p>
 						<div id="monitorEmpty" hidden>
+							<i class="emptyIcon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#new"/></svg></i>
 							<strong>还没有登记账号</strong>
-							<p>先在<a href="/settings">设置</a>中保存默认邮箱和 GPS 标签，再<a href="/submit">提交 OpenID</a>。</p>
+							<p>先在<a href="/settings">系统设置</a>中保存邮箱和 GPS 标签，再<a href="/submit">登记 OpenID</a>。</p>
+						</div>
+						<div class="monitorColumns" aria-hidden="true">
+							<span>账号 OpenID</span><span>监控状态</span><span>剩余时间</span><span>操作</span>
 						</div>
 						<ul id="monitorList" aria-label="已登记账号"></ul>
 						<template id="monitorRow">
 							<li class="monitorRow">
-								<span class="monitorId mono" dir="ltr"></span>
+								<div class="identity"><i class="chip"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#user"/></svg></i><span class="monitorId mono" dir="ltr"></span></div>
 								<span class="monitorState"></span>
-								<span class="monitorTime">剩余 <strong></strong></span>
+								<span class="monitorTime"><strong></strong><span class="track"></span></span>
 								<div class="actions">
-									<button type="button" class="pill toggleMonitor"></button>
-									<button type="button" class="ghost removeMonitor">移除</button>
+									<button type="button" class="toggleMonitor"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#pause"/></svg><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#play"/></svg><span></span></button>
+									<button type="button" class="removeMonitor"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bin"/></svg>移除</button>
 								</div>
 							</li>
 						</template>
-						<p class="sub">每次登记最长 4 小时。暂停会停止后台查询，剩余时间仍会减少。已发出的请求无法撤回。</p>
+						<p class="footnote"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#info"/></svg>每次登记最长 4 小时。暂停后停止查询，剩余时间仍会减少，已发出的请求无法撤回。</p>
 					</section>
 
-					<section class="pageGrid">
-						<div class="card tint">
-							<h2 style="margin-bottom: 6px">数据统计</h2>
-							<p class="sub" style="margin-top: 0">只统计当前浏览器最近保存的 80 条事件</p>
-
-							<div class="split2" style="margin-top: 12px">
-								<div class="kpi">
-									<div class="label">成功登记次数</div>
-									<div class="value" id="statTotalSubmit">0</div>
-									<div class="hint" id="statLastSubmit">最近一次：—</div>
-								</div>
-								<div class="kpi">
-									<div class="label">二维码提醒与 GPS 成功次数</div>
-									<div class="value" id="statTotalQr">0</div>
-									<div class="hint" id="statLastQr">最近一次：—</div>
-								</div>
+					<div class="pageGrid dashboard">
+						<section class="card stats">
+							<header class="cardHead">
+								<h2><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bars"/></svg>数据统计</h2>
+								<span class="hint">本机最近 80 条记录</span>
+							</header>
+							<div class="totals">
+								<div>成功登记<strong id="statTotalSubmit">0</strong><span id="statLastSubmit"></span></div>
+								<div>扫码提醒与 GPS 成功<strong id="statTotalQr">0</strong><span id="statLastQr"></span></div>
 							</div>
-
-							<div style="margin-top: 14px">
-								<div class="label" style="font-size: 12px; color: var(--muted)">近 7 天签到提醒次数</div>
-								<div
-									id="statChart"
-									style="margin-top: 10px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 92px"
-								></div>
-								<div
-									id="statChartLabels"
-									style="margin-top: 8px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; font-size: 11px; color: var(--muted); text-align: center"
-								></div>
+							<div class="chartTitle">近 7 天签到提醒</div>
+							<div id="statChart"></div>
+							<div id="statChartLabels"></div>
+						</section>
+						<section class="card activity">
+							<header class="cardHead">
+								<h2><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#history"/></svg>最近动态</h2>
+								<a class="textLink" href="/history">查看全部<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#chevron"/></svg></a>
+							</header>
+							<ul id="recentEvents" class="activityList"></ul>
+							<div id="gettingStarted" hidden>
+								<p class="hint">还没有动态，首次使用可以按以下步骤操作。</p>
+								<a href="/settings"><i class="chip purple"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#settings"/></svg></i>设置邮箱与 GPS 标签<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#chevron"/></svg></a>
+								<a href="/submit"><i class="chip blue"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#new"/></svg></i>登记 OpenID<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#chevron"/></svg></a>
+								<a href="/history"><i class="chip green"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bell"/></svg></i>查看浏览器提醒<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#chevron"/></svg></a>
 							</div>
-						</div>
-
-						<div class="card">
-							<h2>使用说明</h2>
-							<p class="sub">首次使用先完成设置，随后就能在提交页登记。</p>
-
-							<div class="softBlock" style="margin-top: 14px">
-								<ol id="noticeBox" style="padding-left: 1.4em; line-height: 1.8">
-									<li>在<a href="/settings">设置</a>中保存默认邮箱，并添加 GPS 标签（经度,纬度）。发信服务可选。</li>
-									<li>打开<a href="/submit">提交</a>，粘贴 OpenID 或链接，选择标签后提交。看到“已加入监控池”才算登记成功。</li>
-									<li>保持页面打开以接收提醒。遇到二维码签到，需要本人扫码。弹窗被拦截时可从<a href="/history">历史</a>重新打开。</li>
-									<li>在主页暂停、继续或移除账号。历史页只控制浏览器提醒，关闭页面不会停止后台查询。</li>
-								</ol>
-							</div>
-
-							<div class="small-actions">
-								<a class="pill primary" href="/settings">去设置</a>
-								<a class="pill" href="/submit">去提交</a>
-								<button class="ghost" id="copyNoticeBtn" type="button">复制</button>
-							</div>
-						</div>
-					</section>
+						</section>
+					</div>
+					<template id="instructions">
+						<ol id="noticeBox">
+							<li>在<a href="/settings">系统设置</a>中保存默认邮箱并添加 GPS 标签（经度,纬度）。邮件提醒可选。</li>
+							<li>打开<a href="/submit">账号登记</a>，粘贴 OpenID 或链接，选择标签后提交。看到“已加入监控池”即登记成功。</li>
+							<li>保持页面打开以接收提醒。二维码签到需要本人扫码，弹窗被拦截时可从<a href="/history">提醒历史</a>重新打开。</li>
+							<li>在监控概览暂停、继续或移除账号。历史页只控制浏览器提醒，关闭页面不会停止后台查询。</li>
+						</ol>
+					</template>
 				</main>
 			</div>
 		</div>
@@ -136,23 +121,10 @@
 			</form>
 		</dialog>
 
-		<div class="modal" id="modal" aria-hidden="true">
-			<div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-				<div class="modal-head">
-					<p class="modal-title" id="modalTitle">提示</p>
-					<button class="modal-close" id="modalCloseBtn" type="button" aria-label="Close">×</button>
-				</div>
-				<div class="modal-body" id="modalBody"></div>
-				<div class="modal-foot">
-					<button class="ghost" id="modalActionBtn" type="button" style="display: none">打开二维码页面</button>
-					<button class="pill" id="modalOkBtn" type="button">确定</button>
-				</div>
-			</div>
-		</div>
-
+		<div class="modal" id="modal" aria-hidden="true"></div>
 		<script src="/static/notifications.js?v=local-8"></script>
-		<script src="/static/app.js?v=local-8"></script>
-		<script src="/static/monitors.js?v=local-4"></script>
+		<script src="/static/app.js?v=local-9"></script>
+		<script src="/static/monitors.js?v=local-9"></script>
 		<script src="/static/alerts.js?v=local-7"></script>
 	</body>
 </html>

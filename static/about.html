@@ -3,78 +3,48 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>关于 · 微助教签到助手 · 本地版</title>
-		<link rel="stylesheet" href="/static/app.css?v=local-7" />
-		<link rel="stylesheet" href="/static/alerts.css?v=local-5" />
+		<title>关于项目 · 微助教签到助手 · 本地版</title>
+		<link rel="stylesheet" href="/static/app.css?v=local-9" />
+		<link rel="stylesheet" href="/static/alerts.css?v=local-9" />
 	</head>
 	<body data-page="about">
 		<div class="shell">
 			<div class="app">
-				<aside class="sidebar">
-					<div class="brand" title="WZJ">
-						<img src="/static/logo_github.png" alt="GitHub" />
-					</div>
-
-					<div class="nav" aria-label="Navigation">
-						<a class="navbtn" href="/home" data-page="home" title="主页">🏠</a>
-						<a class="navbtn" href="/submit" data-page="submit" title="提交">➕</a>
-						<a class="navbtn" href="/history" data-page="remind" title="历史">🕘</a>
-						<a class="navbtn" href="/settings" data-page="settings" title="设置">⚙️</a>
-					</div>
-
-					<div class="sidebar-spacer"></div>
-					<a class="avatar" href="/about" title="关于" aria-label="关于">
-						<img src="/static/logo_wzj_signin.png" alt="关于" />
-					</a>
-				</aside>
+				<aside class="sidebar" id="sidebar"></aside>
 
 				<main class="main">
-					<div class="topbar">
+					<header class="topbar">
 						<div class="title">
-							<h1>关于</h1>
-							<p>本程序与数据存储说明</p>
+							<h1>关于项目</h1>
+							<p>微助教签到助手 · 本地版</p>
 						</div>
 						<div class="actions">
-							<a class="pill" href="https://github.com/zsj06/wzj-signin-local" target="_blank" rel="noopener noreferrer">本地版仓库</a>
-							<a class="ghost" href="https://github.com/Azuka753/wzj_sign_public" target="_blank" rel="noopener noreferrer">上游项目</a>
+							<a class="ghost" href="https://github.com/Azuka753/wzj_sign_public" target="_blank" rel="noopener noreferrer">上游项目<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#external"/></svg></a>
+							<a class="pill primary" href="https://github.com/zsj06/wzj-signin-local" target="_blank" rel="noopener noreferrer">本地版仓库<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#external"/></svg></a>
 						</div>
-					</div>
+					</header>
 					<section id="monitorAlerts" aria-label="账号监控提醒" hidden></section>
 
 					<section class="pageGrid">
 						<div class="card">
-							<h2>项目简介</h2>
-							<p class="sub">微助教签到助手 · 本地版由 zsj06 基于 Azuka753 的项目改造。此版本使用本地文件保存状态，并在服务端生成二维码图片。</p>
-
-							<div class="softBlock" style="margin-top: 14px">
-								<h2 style="margin-bottom: 6px">主要能力</h2>
-								<div class="sub" style="margin-top: 0; line-height: 1.7">
-									- 自动轮询 OpenID 可签到列表<br />
-									- 普通签到 / GPS 签到 / 二维码签到提醒<br />
-									- 二维码签到：可选邮件通知，需本人扫码<br />
-									- Web UI：/home、/submit、/history、/settings<br />
-								</div>
+							<h2><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#logo"/></svg>项目简介</h2>
+							<p class="sub">微助教签到助手本地版由 zsj06 基于 Azuka753 的项目改造。此版本使用本地文件保存状态，并在服务端生成二维码图片。</p>
+							<div class="guide">
+								<h3>主要功能</h3>
+								<p>定期查询已登记账号的签到列表，支持普通签到、GPS 签到与二维码提醒。二维码签到需要本人扫码，可以选用邮件通知。</p>
+								<h3>使用须知</h3>
+								<p>本项目与微助教（teachermate）无关联。请遵守所在组织、课程及平台的使用规则。</p>
 							</div>
 						</div>
-
-						<div class="card tint">
-							<h2>数据与隐私</h2>
-							<p class="sub">服务端文件保存在 data/，浏览器另存提交历史和提醒。请勿将未受保护的服务暴露到公网。</p>
-
-							<div class="softBlock" style="margin-top: 14px">
-								<h2 style="margin-bottom: 6px">本机持久化</h2>
-								<div class="sub" style="margin-top: 0; line-height: 1.7">
-									- 前端设置：data/frontend_settings.json（默认邮箱、GPS 标签）<br />
-									- 敏感信息：data/secrets.json（SMTP 密码等，不会在前端回显）<br />
-								</div>
-							</div>
-
-							<div class="softBlock" style="margin-top: 14px">
-								<h2 style="margin-bottom: 6px">免责声明</h2>
-								<div class="sub" style="margin-top: 0; line-height: 1.7">
-									- 本项目与“微助教 / teachermate”无任何关联。<br />
-									- 请在遵守你所在组织/课程/平台规则的前提下使用。<br />
-								</div>
+						<div class="card">
+							<h2><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"/></svg>数据与隐私</h2>
+							<p class="sub">请勿将未受保护的服务暴露到公网。服务端文件保存在 <code>data/</code> 目录，浏览器另存登记历史和提醒。</p>
+							<div class="guide">
+								<h3>默认邮箱与 GPS 标签</h3>
+								<code>data/frontend_settings.json</code>
+								<h3>SMTP 密码等敏感信息</h3>
+								<code>data/secrets.json</code>
+								<p>页面不会回显已保存的密码。</p>
 							</div>
 						</div>
 					</section>
@@ -82,8 +52,9 @@
 			</div>
 		</div>
 
+		<div class="modal" id="modal" aria-hidden="true"></div>
 		<script src="/static/notifications.js?v=local-8"></script>
-		<script src="/static/app.js?v=local-8"></script>
+		<script src="/static/app.js?v=local-9"></script>
 		<script src="/static/alerts.js?v=local-7"></script>
 	</body>
 </html>

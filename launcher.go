@@ -14,7 +14,7 @@ import (
 	"wzj_signin/server"
 )
 
-//go:embed static/*.css static/*.html static/*.js static/*.png
+//go:embed static/*.css static/*.html static/*.js static/*.png static/*.svg
 var webFiles embed.FS
 
 func launch() {
