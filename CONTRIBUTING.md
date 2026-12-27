@@ -41,11 +41,12 @@ go test ./...
 go test -race ./...
 ```
 
-改了前端时，有 Node.js 可以运行 `node --check static/app.js && node --check static/monitors.js`。改了 Compose 配置时执行 `docker compose config --quiet`。完整检查见 [Checks](.github/workflows/checks.yml)。
+改了前端时，有 Node.js 可以运行 `node --check static/app.js && node --check static/monitors.js && node --check static/alerts.js`。改了 Compose 配置时执行 `docker compose config --quiet`。完整检查见 [Checks](.github/workflows/checks.yml)。
 
 ## 提交前检查
 
 - 改了默认配置、端口或挂载路径时，同步更新示例和文档，并说明旧版如何升级。
 - 改了存储时，用测试数据验证重启后能恢复，过期记录不会重新生效。
 - 改了页面时，检查空数据、网络中断、保存失败和重试。提交失败时，历史里不应新增成功记录。
+- 改了提醒时，模拟登录失效和登记到期，确认“稍后处理”后刷新只保留横幅，“重新登记”指向对应账号。再让二维码和失效提醒同时到达，确认能优先打开二维码，扫码页的图片不会被遮挡。
 - 在提交说明中列出用户能感知的变化、验证方法和仍未覆盖的场景。保留上游署名。
