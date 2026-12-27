@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -14,10 +15,10 @@ import (
 )
 
 func RegisterOpenIDHandler(c *gin.Context) {
-	registerOpenID(c, service.GetAllSigns)
+	registerOpenID(c, service.GetAllSigns, service.NotifyQR)
 }
 
-func registerOpenID(c *gin.Context, fetch func(string) ([]model.SignData, error)) {
+func registerOpenID(c *gin.Context, fetch func(string) ([]model.SignData, error), notify func(model.SignData, db.Monitor)) {
 	var registerOpenIdData model.RegisterOpenIdData
 	if err := c.ShouldBindJSON(&registerOpenIdData); err != nil {
 		log.Println("Error binding JSON:", err.Error())
@@ -35,7 +36,8 @@ func registerOpenID(c *gin.Context, fetch func(string) ([]model.SignData, error)
 	openId = strings.TrimSpace(openId)
 
 	// Verify first, so invalid credentials do not enter the monitoring pool.
-	if _, err := fetch(openId); err != nil {
+	signs, err := fetch(openId)
+	if err != nil {
 		if errors.Is(err, service.ErrInvalidOpenID) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "登录信息已失效，请更新 OpenID 后再提交。"})
 			return
@@ -44,13 +46,31 @@ func registerOpenID(c *gin.Context, fetch func(string) ([]model.SignData, error)
 		return
 	}
 
-	if err := db.RegisterMonitor(openId, value, location); err != nil {
+	// An activity can already be in progress and disappear by the next tick.
+	keys, activities := service.ActiveQRs(signs)
+	monitor, err := db.RegisterMonitorWithQR(openId, value, location, keys)
+	if err != nil {
 		log.Println("Register monitor:", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "无法保存登记，请检查数据目录的写入权限和剩余空间。"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"ok": true, "message": "已加入监控池，有效期最长 4 小时。可在历史页查看提醒。"})
+	for _, sign := range activities {
+		notify(sign, monitor)
+	}
+	message := fmt.Sprintf("已加入监控池，有效期最长 4 小时。微助教返回 %d 项签到，本次查询未发现进行中的扫码签到。程序会继续监控。", len(signs))
+	if len(keys) > 0 {
+		message = "已加入监控池，发现正在进行的扫码签到。请打开二维码页面查看。"
+	} else {
+		for _, sign := range signs {
+			if sign.IsQR != 0 {
+				message = "已加入监控池。发现扫码签到，但平台返回的课程或签到编号不完整，暂时无法打开。请直接扫描老师展示的码。"
+				break
+			}
+		}
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"ok": true, "message": message, "activeCount": len(signs), "activeQRs": qrLinks(keys)})
 }
 
 func OpenIdsHandler(c *gin.Context) {

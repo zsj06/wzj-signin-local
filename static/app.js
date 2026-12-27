@@ -244,10 +244,71 @@
 
 	// ===== polling multi-openId =====
 	let pendingQrTimer = null;
+	let pollNow = null;
+	document.addEventListener("visibilitychange", () => {
+		if (!document.hidden && pollNow) pollNow();
+	});
 	let pollGeneration = 0;
 	let monitoredOpenIds = [];
 	let monitoredIndex = 0;
-	let pendingQrLastShownByOpenId = Object.create(null);
+
+	// The first query and later polls can report the same activity. Use the
+	// account and activity IDs for deduplication, never a timestamped URL.
+	const shownQRs = new Set();
+	const openedQRs = new Set();
+	function showActiveQRs(openId, items, registered = false) {
+		const links = items.filter((item) => item && item.signId && item.url);
+		if (!links.length) return false;
+		const events = loadEvents();
+		const pending = [];
+		let changed = false;
+		for (const item of links) {
+			const signId = String(item.signId);
+			const courseId = String(item.courseId || "");
+			const key = JSON.stringify([openId, courseId, signId]);
+			if (!registered && shownQRs.has(key)) continue;
+			let event = events.find((e) => e && e.type === "qr" && e.openId === openId &&
+				String(e.signId) === signId && String(e.courseId || "") === courseId);
+			if (!event) {
+				event = { type: "qr", openId, signId, courseId, url: item.url, ts: Date.now() };
+				events.unshift(event);
+				changed = true;
+				// Preserve the automatic tab attempt even when this is the only
+				// page open in the background. It must not claim the foreground popup.
+				if (!openedQRs.has(key)) {
+					openedQRs.add(key);
+					try { window.open(item.url, "_blank", "noopener,noreferrer"); } catch { /* use button */ }
+				}
+			}
+			if (!registered && document.hidden) continue;
+			shownQRs.add(key);
+			if (!registered && event.displayed) continue;
+			event.displayed = true;
+			changed = true;
+			pending.push(item);
+		}
+		if (changed) saveEvents(events);
+		if (!pending.length) return false;
+		const account = openId.length > 10 ? openId.slice(0, 5) + "…" + openId.slice(-4) : "•••";
+		openModal((registered ? "已加入监控池。" : "") + "账号 " + account +
+			" 有 " + pending.length + " 项正在进行的扫码签到。\n请打开二维码页面，用微信扫一扫完成签到。");
+		if (modalActionBtn) {
+			modalActionBtn.style.display = "inline-flex";
+			modalActionBtn.textContent = pending.length > 1 ? "打开第一项二维码" : "打开二维码页面";
+			modalActionBtn.onclick = () => window.open(pending[0].url, "_blank", "noopener,noreferrer");
+		}
+		if (pending.length > 1 && modalBody) {
+			for (const item of pending) {
+				const link = document.createElement("a");
+				link.href = item.url;
+				link.target = "_blank";
+				link.rel = "noopener noreferrer";
+				link.textContent = "打开签到 " + item.signId;
+				modalBody.append(document.createElement("br"), link);
+			}
+		}
+		return true;
+	}
 
 	// The home panel counts active and paused registrations together.
 	const monitorCount = $id("monitorList") ? null : $id("monitorCount");
@@ -255,7 +316,7 @@
 
 	async function refreshMonitoredOpenIds() {
 		try {
-			const resp = await fetch("/openids", { method: "GET", cache: "no-store" });
+			const resp = await fetch("/openids", { cache: "no-store", signal: AbortSignal.timeout(8000) });
 			if (!resp.ok) throw new Error("OpenID request failed");
 			const data = await safeReadJson(resp);
 			if (!Array.isArray(data && data.openIds)) throw new Error("Invalid OpenID list");
@@ -303,6 +364,7 @@
 
 	function stopPendingQrPoll() {
 		pollGeneration++;
+		pollNow = null;
 		if (pendingQrTimer) {
 			clearInterval(pendingQrTimer);
 			pendingQrTimer = null;
@@ -321,7 +383,7 @@
 
 		let nextRefresh = Date.now() + 18000;
 		let busy = false;
-		pendingQrTimer = setInterval(async () => {
+		pollNow = async () => {
 			if (busy || !loadPollState().enabled) return;
 			busy = true;
 			try {
@@ -329,7 +391,9 @@
 			} finally {
 				busy = false;
 			}
-		}, 1200);
+		};
+		pendingQrTimer = setInterval(pollNow, 1200);
+		pollNow();
 		return list;
 
 		async function pollOnce() {
@@ -351,54 +415,19 @@
 				// 1) QR pending
 				{
 					const resp = await fetch("/pendingqr/" + encodeURIComponent(openId), {
-						method: "GET",
-						cache: "no-store",
+						cache: "no-store", signal: AbortSignal.timeout(8000),
 					});
 					if (resp.ok) {
 						const data = await safeReadJson(resp);
-						if (data) {
-							const url = data.url ? String(data.url) : "";
-							const signId = data.signId ? String(data.signId) : "";
-							if (url) {
-								const last = pendingQrLastShownByOpenId[openId] || "";
-								if (url !== last) {
-									pendingQrLastShownByOpenId[openId] = url;
-									addEvent({ type: "qr", url, signId, openId });
-
-									// 尝试自动打开新标签页（可能会被浏览器拦截）
-									let opened = false;
-									try {
-										const w = window.open(url, "_blank", "noopener,noreferrer");
-										opened = !!w;
-									} catch {
-										opened = false;
-									}
-
-									const tip =
-										"检测到二维码签到，需要手动用微信扫一扫完成。\n" +
-										(openId ? "openid：" + openId + "\n" : "") +
-										(signId ? "signId：" + signId + "\n" : "") +
-										"点击『打开二维码页面』即可查看二维码。\n" +
-										(!opened ? "（若未自动打开新页面，可能被浏览器拦截弹窗）" : "");
-
-									openModal(tip);
-									if (modalActionBtn) {
-										modalActionBtn.style.display = "inline-flex";
-										modalActionBtn.textContent = "打开二维码页面";
-										modalActionBtn.onclick = () =>
-											window.open(url, "_blank", "noopener,noreferrer");
-									}
-								}
-							}
-						}
+						if (generation !== pollGeneration || !loadPollState().enabled) return;
+						if (data) showActiveQRs(openId, Array.isArray(data.activeQRs) ? data.activeQRs : [data]);
 					}
 				}
 
 				// 2) Sign-in pending events (GPS/normal)
 				{
 					const resp = await fetch("/pendingevent/" + encodeURIComponent(openId), {
-						method: "GET",
-						cache: "no-store",
+						cache: "no-store", signal: AbortSignal.timeout(8000),
 					});
 					if (resp.ok) {
 						const data = await safeReadJson(resp);
@@ -599,12 +628,15 @@
 			} else if (e.type === "submit") {
 				const openId = escapeText(e.openId || "");
 				const gpsLabel = escapeText(e.gpsLabel || "");
+				const checked = Number.isInteger(e.activeCount) && Number.isInteger(e.qrCount)
+					? "登记时收到 " + e.activeCount + " 项签到，可打开的扫码签到 " + e.qrCount + " 项" : "";
 				const loc = escapeText(e.location || "");
 				const title = "提交 OpenID";
 				card.innerHTML = `
 					<div style="font-weight:800">${title}</div>
 					<div class="hint" style="margin-top:4px">${when}</div>
 					<div class="hint mono" style="margin-top:10px">openid: ${openId}</div>
+					${checked ? `<div class="hint" style="margin-top:8px">${checked}</div>` : ""}
 					${gpsLabel ? `<div class="hint" style="margin-top:6px">GPS 标签：<strong>${gpsLabel}</strong></div>` : ""}
 					${loc ? `<div class="hint mono" style="margin-top:6px">GPS 坐标：${loc}</div>` : ""}
 				`;
@@ -728,9 +760,13 @@
 					document.dispatchEvent(new CustomEvent("monitorregistered", { detail: alertId }));
 					rememberEmail(email);
 					rememberLastOpenId(openId);
-					addEvent({ type: "submit", openId, gpsLabel, location: normalizeLocation(location) });
+					addEvent({
+						type: "submit", openId, gpsLabel, location: normalizeLocation(location),
+						activeCount: data.activeCount, qrCount: data.activeQRs?.length,
+					});
 
 					startPendingQrPollAll();
+					if (Array.isArray(data.activeQRs) && showActiveQRs(openId, data.activeQRs, true)) return;
 				} else {
 					setStatus("bad", "提交失败");
 				}

@@ -9,6 +9,7 @@ import (
 	"math/rand"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -148,8 +149,59 @@ func GetUserLocation(openId string) (float64, float64, bool) {
 	return lat, lon, true
 }
 
+// ActiveQRs returns a sorted snapshot for storage and unique notifications.
+// The order of the upstream response can change between polls.
+func ActiveQRs(signs []model.SignData) (keys []string, activities []model.SignData) {
+	seen := make(map[string]bool)
+	for _, sign := range signs {
+		if sign.IsQR == 0 || sign.CourseID <= 0 || sign.SignID <= 0 {
+			continue
+		}
+		key := fmt.Sprintf("%d,%d", sign.CourseID, sign.SignID)
+		if !seen[key] {
+			keys = append(keys, key)
+			activities = append(activities, sign)
+			seen[key] = true
+		}
+	}
+	sort.Strings(keys)
+	return keys, activities
+}
+
+// A QR activity requires a manual scan. Its browser reminder is already in
+// the monitor snapshot, independently of email cooldown or delivery.
+func NotifyQR(sign model.SignData, monitor db.Monitor) {
+	if sign.IsQR == 0 || sign.CourseID <= 0 || sign.SignID <= 0 || !monitor.Active() {
+		return
+	}
+	key := fmt.Sprintf("wzj:repeat:%s%d", monitor.OpenID, sign.SignID)
+	send, err := db.SetNX(key, sign.SignID, 5*time.Minute)
+	if err != nil {
+		log.Println("Save QR notification cooldown:", err)
+	}
+	if !monitor.Active() {
+		return
+	}
+	// A restart loses live connections but preserves the email cooldown.
+	if send || qr.Status(sign.CourseID, sign.SignID) == "" {
+		qr.InitQrSign(sign.CourseID, sign.SignID)
+	}
+	if send && config.Current().Mail.Enabled {
+		page := fmt.Sprintf("%s/static/qr.html?sign=%d&course=%d", effectiveServerAddress(), sign.SignID, sign.CourseID)
+		recipient := FindEmailByOpenId(monitor.OpenID)
+		if recipient != "" && monitor.Active() {
+			go mail.SendEmail(sign.Name+"正在二维码签到，需要手动完成",
+				"请打开二维码页面，使用微信扫一扫完成签到。\n二维码页面："+page, recipient)
+		}
+	}
+}
+
 // 提交签到
 func Signin(sign model.SignData, monitor db.Monitor) {
+	if sign.IsQR != 0 {
+		NotifyQR(sign, monitor)
+		return
+	}
 	if !monitor.Active() {
 		return
 	}
@@ -174,10 +226,8 @@ func Signin(sign model.SignData, monitor db.Monitor) {
 	inflightKey := fmt.Sprintf("wzj:inflight:%s%d", openId, signId)
 	delay := config.Current().NormalDelay
 	lockSeconds := 120
-	if sign.IsGPS == 1 || ((sign.IsGPS + sign.IsQR) == 0) {
-		if d := delay + 120; d > lockSeconds {
-			lockSeconds = d
-		}
+	if (sign.IsGPS == 1 || sign.IsGPS == 0) && delay > 0 {
+		lockSeconds += delay
 	}
 	locked, err := db.SetNX(inflightKey, 1, time.Duration(lockSeconds)*time.Second)
 	if err != nil {
@@ -189,28 +239,7 @@ func Signin(sign model.SignData, monitor db.Monitor) {
 	}
 	defer func() { _ = db.Del(inflightKey) }()
 
-	// 2. 二维码签到处理
-	if sign.IsQR != 0 {
-		serverAddress := effectiveServerAddress()
-		qrPage := serverAddress + "/static/qr.html?sign=" + fmt.Sprint(signId) + "&course=" + fmt.Sprint(courseId) + "&v=" + fmt.Sprint(time.Now().Unix())
-		mail_title := courseName + "正在二维码签到，需要手动完成"
-		mail_content := "立刻点击下方二维码网址（或复制到浏览器打开），使用微信扫一扫完成签到。\n签到完成后之前提交的OpenID可能会立刻失效，如果需要再次监控需要重新添加新的OpenID到监控池。\n二维码页面：" + qrPage
-
-		// 给前端一个可轮询的 pending 提示（方便弹窗/新标签页打开）
-		if err := monitor.SetPendingQR(fmt.Sprintf("%d,%d", courseId, signId)); err != nil {
-			if !errors.Is(err, db.ErrNotFound) {
-				log.Println("Save QR reminder:", err)
-			}
-			return
-		}
-
-		go qr.InitQrSign(courseId, signId)
-		mail.SendEmail(mail_title, mail_content, FindEmailByOpenId(openId))
-		CoolDownFor5Min(openId, signId)
-	}
-
-	// 3. 延时处理
-	if sign.IsGPS == 1 || ((sign.IsGPS + sign.IsQR) == 0) {
+	if sign.IsGPS == 1 || sign.IsGPS == 0 {
 		log.Println(randomNum, "delay for", delay)
 		if !monitor.Wait(time.Duration(delay) * time.Second) {
 			return

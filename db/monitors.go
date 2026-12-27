@@ -72,16 +72,27 @@ func commitLocked(changes map[string]*entry) error {
 }
 
 func RegisterMonitor(id, email, location string) error {
+	_, err := RegisterMonitorWithQR(id, email, location, nil)
+	return err
+}
+
+// Commit the first query and the registration together. Returning this exact
+// registration prevents a delayed task from acting on a replacement account.
+func RegisterMonitorWithQR(id, email, location string, keys []string) (Monitor, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	changes := map[string]*entry{
 		alertKey(id):    nil,
+		qrPrefix + id:   qrSnapshot(keys),
 		userPrefix + id: {Kind: kindString, Value: email, ExpireAt: expireAt(4 * time.Hour)},
 	}
 	if location != "" {
 		changes["wzj:gps:"+id] = &entry{Kind: kindString, Value: location}
 	}
-	return commitLocked(changes)
+	if err := commitLocked(changes); err != nil {
+		return Monitor{}, err
+	}
+	return Monitor{OpenID: id, registration: changes[userPrefix+id], RemainingSeconds: 4 * 60 * 60}, nil
 }
 
 func SetMonitorPaused(id string, paused bool) error {
@@ -98,7 +109,8 @@ func SetMonitorPaused(id string, paused bool) error {
 	next := *e
 	next.Paused = paused
 	next.stopped = nil
-	return commitLocked(map[string]*entry{key: &next})
+	// An activity seen before a pause might have ended while polling stopped.
+	return commitLocked(map[string]*entry{key: &next, qrPrefix + id: nil})
 }
 
 func RemoveMonitor(id string) error {
@@ -108,10 +120,10 @@ func RemoveMonitor(id string) error {
 		return ErrNotFound
 	}
 	return commitLocked(map[string]*entry{
-		userPrefix + id:        nil,
-		"wzj:gps:" + id:        nil,
-		"wzj:qr:pending:" + id: nil,
-		"wzj:evt:" + id:        nil,
+		userPrefix + id: nil,
+		"wzj:gps:" + id: nil,
+		qrPrefix + id:   nil,
+		"wzj:evt:" + id: nil,
 	})
 }
 
@@ -147,17 +159,6 @@ func (m Monitor) Wait(delay time.Duration) bool {
 	case <-done:
 		return false
 	}
-}
-
-func (m Monitor) SetPendingQR(value string) error {
-	mu.Lock()
-	defer mu.Unlock()
-	if !m.activeLocked() {
-		return ErrNotFound
-	}
-	return commitLocked(map[string]*entry{
-		"wzj:qr:pending:" + m.OpenID: {Kind: kindString, Value: value, ExpireAt: expireAt(10 * time.Minute)},
-	})
 }
 
 func (m Monitor) AddEvent(value string) error {

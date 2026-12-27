@@ -1,168 +1,260 @@
-﻿package qr
+package qr
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
-	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 
 	"wzj_signin/db"
-	"wzj_signin/model"
 )
 
-var wsUrl string = "wss://www.teachermate.com.cn/faye"
+const (
+	maxSessions = 128
+	retention   = 15 * time.Minute
+)
 
-func InitQrSign(courseId int, signId int) {
-	// 启动一个独立 WS 连接监听二维码更新
-	go Start(courseId, signId)
+type activity struct{ courseID, signID int }
+
+type session struct {
+	state    string
+	failedAt time.Time
 }
 
-func extractQrUrlFromMessage(msg []byte) string {
-	qrCodeUrl := ""
-	var qrArr []model.QRCodeUrlData
-	if err := json.Unmarshal(msg, &qrArr); err == nil {
-		for _, it := range qrArr {
-			if strings.TrimSpace(it.Data.QrURL) != "" {
-				qrCodeUrl = strings.TrimSpace(it.Data.QrURL)
-				break
-			}
-		}
-	}
-	if qrCodeUrl != "" {
-		return qrCodeUrl
-	}
-
-	var single model.QRCodeUrlData
-	if err := json.Unmarshal(msg, &single); err == nil {
-		return strings.TrimSpace(single.Data.QrURL)
-	}
-	return ""
+type registry struct {
+	url              string
+	handshakeTimeout time.Duration
+	lifetime         time.Duration
+	mu               sync.Mutex
+	sessions         map[activity]session
 }
 
-func receiveHandler(connection *websocket.Conn, done chan struct{}, signId int) {
-	defer close(done)
-	loggedOnce := false
-	for {
-		_, msg, err := connection.ReadMessage()
-		if err != nil {
-			if ne, ok := err.(net.Error); ok && ne.Timeout() {
-				// 如果外部误设置了 read deadline，超时不应导致整个监听退出
-				continue
-			}
-			log.Println("Error in receive:", err)
-			return
-		}
-
-		qrCodeUrl := extractQrUrlFromMessage(msg)
-		if qrCodeUrl == "" {
-			continue
-		}
-		if !loggedOnce {
-			log.Println("QR code received:", signId)
-			loggedOnce = true
-		}
-
-		// 缓存拉长：避免用户稍晚打开页面 key 已过期
-		if err := db.Set("wzj:qr:"+fmt.Sprint(signId), qrCodeUrl, 15*time.Minute); err != nil {
-			log.Println("Error setting key:", err)
-			return
-		}
-	}
+var listeners = registry{
+	url:              "wss://www.teachermate.com.cn/faye",
+	handshakeTimeout: 6 * time.Second,
+	lifetime:         15 * time.Minute,
+	sessions:         make(map[activity]session),
 }
 
-func Start(courseId int, signId int) {
-	done := make(chan struct{})
-	log.Println("QR WS start:", "courseId=", courseId, "signId=", signId)
+// InitQrSign starts one listener per activity. Opening a second page shares
+// the listener. After a disconnect a later call can start a fresh session.
+func InitQrSign(courseID, signID int) {
+	listeners.start(activity{courseID, signID})
+}
 
-	conn, _, err := websocket.DefaultDialer.Dial(wsUrl, nil)
-	if err != nil {
-		log.Println("Error connecting to Websocket Server:", err)
+// Status returns "", "connecting", "waiting", "received" or "failed".
+// A cached image may outlive its connection; it does not determine status.
+func Status(courseID, signID int) string {
+	return listeners.status(activity{courseID, signID})
+}
+
+func (r *registry) status(a activity) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.sessions[a]
+	if s.state == "failed" && time.Since(s.failedAt) >= retention {
+		delete(r.sessions, a)
+		return ""
+	}
+	return s.state
+}
+
+func (r *registry) start(a activity) {
+	if a.courseID <= 0 || a.signID <= 0 {
 		return
 	}
-	defer func() {
-		_ = conn.Close()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if s, ok := r.sessions[a]; ok {
+		if s.state != "failed" {
+			return
+		}
+	} else if len(r.sessions) >= maxSessions {
+		// Evict only finished sessions, never an active listener.
+		var oldest activity
+		var ended time.Time
+		for id, s := range r.sessions {
+			if s.state == "failed" && (ended.IsZero() || s.failedAt.Before(ended)) {
+				oldest, ended = id, s.failedAt
+			}
+		}
+		if ended.IsZero() {
+			log.Println("QR listener limit reached")
+			return
+		}
+		delete(r.sessions, oldest)
+	}
+
+	r.sessions[a] = session{state: "connecting"}
+	go func() {
+		stage := r.listen(a)
+		// Do not print upstream errors: they may contain URLs or client IDs.
+		log.Printf("QR listener stopped (course %d, sign %d): %s", a.courseID, a.signID, stage)
+		r.mu.Lock()
+		r.sessions[a] = session{state: "failed", failedAt: time.Now()}
+		r.mu.Unlock()
 	}()
+}
 
-	// 1) handshake
-	handshake := `[{"channel":"/meta/handshake","version":"1.0","supportedConnectionTypes":["websocket"],"id":"1"}]`
-	if err := conn.WriteMessage(websocket.TextMessage, []byte(handshake)); err != nil {
-		log.Println("Error during handshake write:", err)
-		return
-	}
+// Faye sends either one object or a batch. Only read the fields we need.
+type message struct {
+	Channel    string `json:"channel"`
+	Successful *bool  `json:"successful"`
+	ClientID   string `json:"clientId"`
+	Data       struct {
+		QrURL string `json:"qrUrl"`
+	} `json:"data"`
+}
 
-	clientID, err := waitForClientID(conn, 6*time.Second)
+func readMessages(conn *websocket.Conn) ([]message, error) {
+	_, raw, err := conn.ReadMessage()
 	if err != nil {
-		log.Println("Handshake failed:", err)
-		return
+		return nil, err
 	}
-	log.Println("QR WS handshake ok:", "clientId=", clientID, "signId=", signId)
-	// waitForClientID 会设置 ReadDeadline；握手成功后要清除，否则后续 ReadMessage 会很快 i/o timeout
-	_ = conn.SetReadDeadline(time.Time{})
-
-	// 2) subscribe
-	subscribe := fmt.Sprintf(`[{"channel":"/meta/subscribe","clientId":"%s","subscription":"/attendance/%d/%d/qr","id":"2"}]`, clientID, courseId, signId)
-	if err := conn.WriteMessage(websocket.TextMessage, []byte(subscribe)); err != nil {
-		log.Println("Error during subscribe write:", err)
-		return
+	raw = bytes.TrimSpace(raw)
+	if len(raw) > 0 && raw[0] == '{' {
+		var m message
+		err := json.Unmarshal(raw, &m)
+		return []message{m}, err
 	}
-	log.Println("QR WS subscribed:", "/attendance/", courseId, "/", signId, "/qr")
-	// 不强依赖 subscribe ack（有的环境下 ack 会延迟），先启动接收
-	go receiveHandler(conn, done, signId)
-
-	// 3) connect loop（提高频率，降低首码/轮换延迟）
-	var counter = 3
-	connectTicker := time.NewTicker(1 * time.Second)
-	defer connectTicker.Stop()
-
-	for {
-		select {
-		case <-connectTicker.C:
-			counter = counter + 1
-			connectString := fmt.Sprintf(`[{"channel":"/meta/connect","clientId":"%s","connectionType":"websocket","id":"%d"}]`, clientID, counter)
-			if err := conn.WriteMessage(websocket.TextMessage, []byte(connectString)); err != nil {
-				log.Println("Error during writing to websocket:", err)
-				return
-			}
-		case <-done:
-			return
-		}
-	}
+	var batch []message
+	err = json.Unmarshal(raw, &batch)
+	return batch, err
 }
 
 func waitForClientID(conn *websocket.Conn, timeout time.Duration) (string, error) {
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-		_, msg, err := conn.ReadMessage()
+	// A Gorilla read timeout permanently corrupts the read stream. Use one
+	// deadline for the entire handshake and never retry a failed read.
+	if err := conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
+		return "", err
+	}
+	for {
+		messages, err := readMessages(conn)
 		if err != nil {
-			// 读超时继续等
-			if websocket.IsUnexpectedCloseError(err) {
-				return "", err
-			}
-			continue
+			return "", err
 		}
-
-		// handshake 响应通常是数组
-		var arr []model.WSData
-		if err := json.Unmarshal(msg, &arr); err == nil {
-			for _, it := range arr {
-				if it.Channel == "/meta/handshake" && it.Successful && strings.TrimSpace(it.ClientID) != "" {
-					return strings.TrimSpace(it.ClientID), nil
-				}
+		for _, m := range messages {
+			if m.Channel != "/meta/handshake" {
+				continue
 			}
-			continue
+			if m.Successful == nil || !*m.Successful || strings.TrimSpace(m.ClientID) == "" {
+				return "", errors.New("handshake rejected")
+			}
+			return strings.TrimSpace(m.ClientID), nil
 		}
+	}
+}
 
-		var single model.WSData
-		if err := json.Unmarshal(msg, &single); err == nil {
-			if single.Channel == "/meta/handshake" && single.Successful && strings.TrimSpace(single.ClientID) != "" {
-				return strings.TrimSpace(single.ClientID), nil
+func send(conn *websocket.Conn, msg map[string]any) error {
+	if err := conn.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		return err
+	}
+	return conn.WriteJSON([]map[string]any{msg})
+}
+
+func keepConnected(conn *websocket.Conn, client string, stop <-chan struct{}) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for id := 4; ; id++ {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			if err := send(conn, map[string]any{
+				"channel": "/meta/connect", "connectionType": "websocket",
+				"clientId": client, "id": fmt.Sprint(id),
+			}); err != nil {
+				// Wake the single reader. Only the reader updates session state.
+				conn.Close()
+				return
 			}
 		}
 	}
-	return "", fmt.Errorf("timeout waiting for clientId")
+}
+
+func (r *registry) listen(a activity) string {
+	ctx, cancel := context.WithTimeout(context.Background(), r.lifetime)
+	defer cancel()
+	conn, _, err := websocket.DefaultDialer.DialContext(ctx, r.url, nil)
+	if err != nil {
+		return "dial failed"
+	}
+	defer conn.Close()
+	conn.SetReadLimit(1 << 20)
+	end, _ := ctx.Deadline()
+	deadline := time.AfterFunc(time.Until(end), func() { conn.Close() })
+	defer deadline.Stop()
+
+	if err := send(conn, map[string]any{
+		"channel": "/meta/handshake", "version": "1.0",
+		"supportedConnectionTypes": []string{"websocket"}, "id": "1",
+	}); err != nil {
+		return "handshake write failed"
+	}
+	client, err := waitForClientID(conn, r.handshakeTimeout)
+	if err != nil {
+		return "handshake failed"
+	}
+
+	channel := fmt.Sprintf("/attendance/%d/%d/qr", a.courseID, a.signID)
+	if err := send(conn, map[string]any{
+		"channel": "/meta/subscribe", "clientId": client, "subscription": channel, "id": "2",
+	}); err != nil {
+		return "subscription write failed"
+	}
+	stop := make(chan struct{})
+	defer close(stop)
+	go keepConnected(conn, client, stop)
+
+	// A code can arrive before the subscription acknowledgement. Accept
+	// either, but never report waiting merely because the write succeeded.
+	if err := conn.SetReadDeadline(time.Now().Add(12 * time.Second)); err != nil {
+		return "subscription deadline failed"
+	}
+	confirmed, received := false, false
+	for {
+		batch, err := readMessages(conn)
+		if err != nil {
+			return "connection closed or read failed"
+		}
+		for _, m := range batch {
+			if m.Channel == "/meta/subscribe" || m.Channel == "/meta/connect" {
+				if m.Successful != nil && !*m.Successful {
+					return "subscription or connection rejected"
+				}
+				if confirmed || m.Channel != "/meta/subscribe" || m.Successful == nil {
+					continue
+				}
+			} else {
+				url := strings.TrimSpace(m.Data.QrURL)
+				if url == "" || (m.Channel != "" && m.Channel != channel) {
+					continue
+				}
+				if err := db.Set("wzj:qr:"+fmt.Sprint(a.signID), url, retention); err != nil {
+					return "cache write failed"
+				}
+				received = true
+			}
+			if !confirmed {
+				if err := conn.SetReadDeadline(end); err != nil {
+					return "read deadline failed"
+				}
+				confirmed = true
+			}
+			state := "waiting"
+			if received {
+				state = "received"
+			}
+			r.mu.Lock()
+			r.sessions[a] = session{state: state}
+			r.mu.Unlock()
+		}
+	}
 }

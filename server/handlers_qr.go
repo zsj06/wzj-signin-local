@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -14,63 +13,61 @@ import (
 	"wzj_signin/qr"
 )
 
-func PendingQRCodeHandler(c *gin.Context) {
-	openId := c.Param("openId")
-	val, err := db.Get("wzj:qr:pending:" + openId)
-	if err != nil || strings.TrimSpace(val) == "" {
-		c.JSON(http.StatusOK, gin.H{"signId": 0, "courseId": 0})
-		return
-	}
+type qrLink struct {
+	SignID   int    `json:"signId"`
+	CourseID int    `json:"courseId"`
+	URL      string `json:"url"`
+}
 
-	// 读到就删除，避免重复弹窗
-	_ = db.Del("wzj:qr:pending:" + openId)
-
-	raw := strings.TrimSpace(val)
-	courseId := 0
-	signId := 0
-
-	// 兼容三种格式："signId" / "courseId,signId" / "courseId:signId"
-	sep := ""
-	if strings.Contains(raw, ",") {
-		sep = ","
-	} else if strings.Contains(raw, ":") {
-		sep = ":"
-	}
-
-	if sep != "" {
-		parts := strings.Split(raw, sep)
-		if len(parts) >= 2 {
-			courseId, _ = strconv.Atoi(strings.TrimSpace(parts[0]))
-			signId, _ = strconv.Atoi(strings.TrimSpace(parts[1]))
+func qrLinks(keys []string) []qrLink {
+	links := make([]qrLink, 0, len(keys))
+	for _, raw := range keys {
+		// Also accept old signId and courseId:signId entries.
+		courseID := 0
+		sign := strings.TrimSpace(raw)
+		if i := strings.IndexAny(raw, ",:"); i >= 0 {
+			courseID, _ = strconv.Atoi(strings.TrimSpace(raw[:i]))
+			sign = strings.TrimSpace(raw[i+1:])
 		}
-	} else {
-		signId, _ = strconv.Atoi(raw)
+		signID, err := strconv.Atoi(sign)
+		if err != nil || signID <= 0 {
+			continue
+		}
+		url := "/static/qr.html?sign=" + strconv.Itoa(signID)
+		if courseID > 0 {
+			url += "&course=" + strconv.Itoa(courseID)
+		}
+		links = append(links, qrLink{SignID: signID, CourseID: courseID, URL: url})
 	}
+	return links
+}
 
-	url := "/static/qr.html?sign=" + strconv.Itoa(signId)
-	if courseId > 0 {
-		url += "&course=" + strconv.Itoa(courseId)
+func PendingQRCodeHandler(c *gin.Context) {
+	links := qrLinks(db.ActiveQRs(c.Param("openId")))
+	var first qrLink
+	if len(links) > 0 {
+		first = links[0]
 	}
-	url += "&v=" + strconv.FormatInt(time.Now().Unix(), 10)
-
-	if signId > 0 {
-		c.JSON(http.StatusOK, gin.H{"signId": signId, "courseId": courseId, "url": url})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"signId": 0, "courseId": courseId})
+	// Keep the original top-level fields for pages opened before an upgrade.
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"signId": first.SignID, "courseId": first.CourseID, "url": first.URL, "activeQRs": links})
 }
 
 func QRCodeHandler(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	signId := c.Param("signId")
+	id, _ := strconv.Atoi(signId)
+	course, _ := strconv.Atoi(c.Query("courseId"))
+	state := qr.Status(course, id)
 	qrUrl, err := db.Get("wzj:qr:" + signId)
 	if err != nil {
 		if !errors.Is(err, db.ErrNotFound) {
 			log.Println("Error getting value for key:", err)
 		}
-		c.JSON(http.StatusOK, gin.H{"qrUrl": ""})
+		c.JSON(http.StatusOK, gin.H{"qrUrl": "", "state": state})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"qrUrl": qrUrl})
+	c.JSON(http.StatusOK, gin.H{"qrUrl": qrUrl, "state": state})
 }
 
 // 允许二维码页在打开时主动触发一次 WS 监听（用于服务重启后、或用户较晚打开页面时）
@@ -86,6 +83,6 @@ func StartQRCodeWSHandler(c *gin.Context) {
 		return
 	}
 
-	go qr.InitQrSign(courseId, signId)
+	qr.InitQrSign(courseId, signId)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }

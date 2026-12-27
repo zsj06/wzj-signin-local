@@ -26,7 +26,7 @@ func TestMonitorLifecycle(t *testing.T) {
 	}
 	old := list[0]
 	expiry := old.registration.ExpireAt
-	requireOK(t, old.SetPendingQR("qr"))
+	requireOK(t, old.SetActiveQRs([]string{"7,1"}))
 	requireOK(t, old.AddEvent("event"))
 	done := make(chan bool, 1)
 	go func() { done <- old.Wait(time.Hour) }()
@@ -52,7 +52,7 @@ func TestMonitorLifecycle(t *testing.T) {
 		t.Fatal("invalid resume")
 	}
 	requireOK(t, RemoveMonitor("one"))
-	if !errors.Is(current.AddEvent("late"), ErrNotFound) || !errors.Is(current.SetPendingQR("late"), ErrNotFound) {
+	if !errors.Is(current.AddEvent("late"), ErrNotFound) || !errors.Is(current.SetActiveQRs([]string{"7,2"}), ErrNotFound) {
 		t.Fatal("accepted stale event")
 	}
 	requireOK(t, InitStore())
@@ -97,5 +97,39 @@ func TestMonitorWriteFailureRollsBack(t *testing.T) {
 	}
 	if loc, _ := Get("wzj:gps:a"); loc != "1,2" {
 		t.Fatal("write failure changed GPS")
+	}
+}
+
+func TestActiveQRsFollowRegistration(t *testing.T) {
+	t.Setenv("STORE_PATH", filepath.Join(t.TempDir(), "store.json"))
+	requireOK(t, InitStore())
+	old, err := RegisterMonitorWithQR("a", "a@example.com", "", []string{"3,4"})
+	requireOK(t, err)
+	requireOK(t, old.SetActiveQRs([]string{"3,5", "4,6"}))
+	requireOK(t, InitStore())
+	current := Monitors()[0]
+	list := ActiveQRs("a")
+	if len(list) != 2 || list[0] != "3,5" || len(ActiveQRs("b")) != 0 {
+		t.Fatal(list)
+	}
+	list[0] = "changed"
+	if ActiveQRs("a")[0] != "3,5" {
+		t.Fatal("mutated the stored list")
+	}
+	if !errors.Is(old.SetActiveQRs(nil), ErrNotFound) {
+		t.Fatal("stale snapshot replaced current activity")
+	}
+	requireOK(t, SetMonitorPaused("a", true))
+	if len(ActiveQRs("a")) != 0 || !errors.Is(current.SetActiveQRs(nil), ErrNotFound) {
+		t.Fatal("paused account delivered an activity")
+	}
+	requireOK(t, SetMonitorPaused("a", false))
+	requireOK(t, Monitors()[0].SetActiveQRs(nil))
+	if len(ActiveQRs("a")) != 0 {
+		t.Fatal("ended activity still visible")
+	}
+	requireOK(t, Set(qrPrefix+"a", "3:7", time.Minute))
+	if got := ActiveQRs("a"); len(got) != 1 || got[0] != "3:7" {
+		t.Fatal("legacy entry lost")
 	}
 }

@@ -263,7 +263,7 @@
                         <div>
                             signId：<span class="mono" id="signIdText">--</span>
                         </div>
-                        <div>剩余：<span id="countdown">--</span></div>
+                        <div>本页收到后已过 <span id="countdown">--</span></div>
                     </div>
 
                     <div class="progress"><div class="bar" id="progressBar"></div></div>
@@ -274,7 +274,7 @@
                         <button class="ghost" id="copyBtn" type="button">复制二维码链接</button>
                     </div>
 
-                    <div class="hint mono" id="qrcodeText">（二维码链接会显示在这里）</div>
+                    <div class="hint mono" id="qrcodeText">（收到二维码后会显示链接）</div>
                 </div>
             </div>
         </div>
@@ -299,10 +299,10 @@
 
             let lastQrUrl = "";
             let imageFailed = false;
-            const waitingSince = Date.now();
-            const waitMessage = "等待二维码已超过 15 秒，请检查主页的监控状态和网络。页面会继续刷新。";
+            let waitingSince = Date.now();
+            const waitMessage = "已等待 15 秒，还没有新码。请直接扫描老师展示的二维码，页面会继续等待。";
             let cycleStartAt = 0;
-            let lastCycleIndex = 0;
+            let requestVersion = 0;
             const TTL_MS = 10 * 1000;
 
             function updateTime() {
@@ -338,13 +338,10 @@
             function renderWaiting() {
                 qrcodeImage.style.display = "none";
                 spinner.style.display = "block";
-                qrcodeText.textContent = "（二维码链接会显示在这里）";
+                qrcodeText.textContent = "（收到二维码后会显示链接）";
             }
 
             function tickCountdown() {
-                if (sign && !lastQrUrl && Date.now() - waitingSince >= 15000 && statusText.textContent !== waitMessage) {
-                    statusText.textContent = waitMessage;
-                }
                 if (!cycleStartAt || imageFailed) {
                     countdownEl.textContent = "--";
                     progressBar.style.width = "0%";
@@ -352,71 +349,87 @@
                 }
                 const now = Date.now();
                 const elapsed = Math.max(0, now - cycleStartAt);
-                const cycleIndex = Math.floor(elapsed / TTL_MS);
+                countdownEl.textContent = Math.floor(elapsed / 1000) + " 秒";
+                progressBar.style.width = (100 * Math.max(0, 1 - elapsed / TTL_MS)).toFixed(2) + "%";
+            }
 
-                // 每进入一个新周期就尝试拉取新二维码（不会导致页面重载）
-                if (cycleIndex !== lastCycleIndex) {
-                    lastCycleIndex = cycleIndex;
-                    fetchQRCode({ forceHint: false });
-                }
-
-                const inCycleElapsed = elapsed % TTL_MS;
-                const left = TTL_MS - inCycleElapsed;
-                countdownEl.textContent = (left / 1000).toFixed(1) + "s";
-                progressBar.style.width = ((left / TTL_MS) * 100).toFixed(2) + "%";
-
-                // 如果超过 1 个周期仍未拿到新码，提示但不隐藏二维码（避免“整页刷新”观感）
-                if (cycleIndex >= 1) {
-                    statusText.textContent = "正在等待新二维码（自动刷新中）…";
+            let fetching = false;
+            let failedToStart = false;
+            let connection = "";
+            function updateStatus() {
+                if (imageFailed) return;
+                const cached = lastQrUrl ? "下方是上次收到的码，可能已失效。" : "";
+                if (connection === "failed" || failedToStart && !connection) {
+                    statusText.textContent = "二维码连接中断或未能建立。请点“手动刷新”重连。" + cached;
+                } else if (connection === "connecting") {
+                    statusText.textContent = "正在连接二维码服务…" + cached;
+                } else if (connection === "waiting" || !lastQrUrl) {
+                    const waiting = connection === "waiting"
+                        ? "已连接，正在等待微助教发送二维码。"
+                        : "正在等待二维码。";
+                    statusText.textContent = waiting + (Date.now() - waitingSince >= 15000 ? waitMessage : "") + cached;
+                } else if (Date.now() - cycleStartAt >= TTL_MS) {
+                    statusText.textContent = "尚未收到新码，当前图片可能已失效。请以课堂现场为准。";
+                } else {
+                    statusText.textContent = "已收到二维码，正在等待下一次更新。";
                 }
             }
 
-            async function fetchQRCode({ forceHint } = { forceHint: false }) {
+            async function fetchQRCode({ forceHint = false } = {}) {
                 if (!sign) {
-                    statusText.textContent = "缺少 sign 参数";
+                    statusText.textContent = "缺少签到编号，请从提醒重新打开页面。";
                     renderWaiting();
                     return;
                 }
+                if (fetching && !forceHint) return;
+                const version = ++requestVersion;
+                fetching = true;
                 try {
-                    const resp = await fetch("/qr/" + encodeURIComponent(sign), { method: "GET", cache: "no-store" });
+                    const resp = await fetch("/qr/" + encodeURIComponent(sign) + "?courseId=" + encodeURIComponent(course),
+                        { cache: "no-store", signal: AbortSignal.timeout(6000) });
                     const data = await safeReadJson(resp);
-                    const qrUrl = data && data.qrUrl ? String(data.qrUrl) : "";
-
-                    if (qrUrl && qrUrl !== lastQrUrl) {
+                    if (version !== requestVersion) return;
+                    if (!resp.ok || !data || typeof data.qrUrl !== "string") throw new Error();
+                    connection = data.state || "";
+                    const qrUrl = data.qrUrl;
+                    if (qrUrl !== lastQrUrl) {
                         lastQrUrl = qrUrl;
-                        renderQr(qrUrl);
-                        // 只有二维码变化时才重置周期
-                        cycleStartAt = Date.now();
-                        lastCycleIndex = 0;
-                        statusText.textContent = "二维码已更新（自动刷新中）";
-                    } else if (imageFailed) {
-                        if (forceHint && lastQrUrl) {
-                            statusText.textContent = "正在重新加载本地二维码图片…";
-                            renderQr(lastQrUrl);
-                        }
-                    } else if (!qrUrl) {
-                        if (!lastQrUrl) {
-                            statusText.textContent = Date.now() - waitingSince >= 15000
-                                ? waitMessage : "正在等待二维码生成（自动刷新中）…";
+                        cycleStartAt = qrUrl ? Date.now() : 0;
+                        if (qrUrl) renderQr(qrUrl);
+                        else {
+                            imageFailed = false;
                             renderWaiting();
                         }
-                    } else {
-                        // 二维码未变化：不重置周期，避免进度条跳回起点
-                        if (!cycleStartAt) {
-                            cycleStartAt = Date.now();
-                            lastCycleIndex = 0;
-                        }
-                        statusText.textContent = "二维码有效期内（自动刷新中）";
+                    } else if (qrUrl && forceHint && imageFailed) {
+                        renderQr(qrUrl);
                     }
-                } catch (e) {
-                    if (!imageFailed) {
-                        statusText.textContent = !lastQrUrl && Date.now() - waitingSince >= 15000
-                            ? waitMessage : "获取二维码失败，请检查网络或后端日志";
+                    updateStatus();
+                } catch {
+                    if (version === requestVersion) {
+                        statusText.textContent = "无法访问本地助手，请检查程序是否仍在运行。页面会自动重试。";
                     }
+                } finally {
+                    if (version === requestVersion) fetching = false;
                 }
             }
 
-            refreshBtn.addEventListener("click", () => fetchQRCode({ forceHint: true }));
+            async function refresh() {
+                refreshBtn.disabled = true;
+                try {
+                    if (course && sign) {
+                        const query = new URLSearchParams({courseId: course, signId: sign});
+                        const resp = await fetch("/qrws/start?" + query, {cache: "no-store", signal: AbortSignal.timeout(6000)});
+                        failedToStart = !resp.ok;
+                        if (!connection || connection === "failed") waitingSince = Date.now();
+                    }
+                } catch {
+                    failedToStart = true;
+                } finally {
+                    refreshBtn.disabled = false;
+                    fetchQRCode({forceHint: true});
+                }
+            }
+            refreshBtn.addEventListener("click", refresh);
             copyBtn.addEventListener("click", async () => {
                 if (!lastQrUrl) return;
                 try {
@@ -430,21 +443,7 @@
             // 初始化
             updateTime();
 
-            // 如果带了 courseId，就先触发一次后端 WS 监听（避免服务重启/较晚打开导致一直无码）
-            (async () => {
-                if (course && sign) {
-                    try {
-                        await fetch(
-                            "/qrws/start?courseId=" + encodeURIComponent(course) + "&signId=" + encodeURIComponent(sign),
-                            { method: "GET", cache: "no-store" }
-                        );
-                    } catch {
-                        // ignore
-                    }
-                }
-            })();
-
-            fetchQRCode({ forceHint: true });
+            refresh();
 
             // 时间显示
             setInterval(updateTime, 1000);

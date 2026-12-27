@@ -79,6 +79,13 @@ func pollMonitors(monitors []db.Monitor, concurrency int, fetch func(string) ([]
 			if !m.Active() {
 				return
 			}
+			keys, _ := service.ActiveQRs(signList)
+			if err := m.SetActiveQRs(keys); err != nil {
+				if errors.Is(err, db.ErrNotFound) {
+					return
+				}
+				log.Printf("保存扫码提醒失败: %v", err)
+			}
 			for _, sign := range signList {
 				go service.Signin(sign, m)
 			}
